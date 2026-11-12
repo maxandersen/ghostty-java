@@ -109,9 +109,8 @@ version, OS/arch and the native-access flag. Never downloads anything.
 
 | Platform | Status |
 |---|---|
-| osx-aarch64 | ✔ tested (full suite) |
-| osx-x86_64 | ✔ tested (full suite, Rosetta 2) |
-| linux-x86_64 / linux-aarch64 | builds (cross-compiled); **runtime untested** |
+| osx-aarch64, osx-x86_64 | ✔ full suite in CI + locally (macOS 13.0+) |
+| linux-x86_64, linux-aarch64 | ✔ full suite in CI; smoke on Rocky Linux 8 (glibc ≥ 2.28) |
 | windows-x86_64 | not supported yet (LP64-only generated layouts) |
 
 See [docs/compatibility.md](docs/compatibility.md).

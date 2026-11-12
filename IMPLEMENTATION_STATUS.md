@@ -14,7 +14,8 @@ Date: 2026-11-12 · Version 0.1.0-SNAPSHOT · Primary platform: macOS 26.0.1 / A
 | License | MIT (Ghostty). Reproduced in `NOTICE` |
 | Toolchain | Zig 0.17.1, jextract 25+2-4 (LibClang 13), JDK 25.0.2 (Oracle OpenJDK), Maven 3.9.14 |
 | osx-aarch64 lib SHA-256 | `f93e2f7e693ec463838fda21da4bb45b15f4eb546a40ca2a8b9f44b6954477a8` (identical across: 2 clean git builds, the offline tarball build, and a build without `-Dcpu=baseline`) |
-| osx-x86_64 lib SHA-256 | `af95d4fdc84eca2efffea544b563e42e7c000365611c8adcd8f8c3db014d788d` |
+| osx-x86_64 lib SHA-256 | `af95d4fdc84eca2efffea544b563e42e7c000365611c8adcd8f8c3db014d788d` (local SDK 26.2; CI builds differ only in the embedded SDK version) |
+| linux-x86_64 / linux-aarch64 SHA-256 | `4459d3cc92645d5af7a9e4b41fc0d1bf58a957d39e3f6acb7ff8ddf69673fc3c` / `073bc49a507065071d5e9899f04bf11090ba83087030ecca0fa87660b81b801a` (identical CI-native vs local cross) |
 
 ## Milestones
 
@@ -24,7 +25,7 @@ Date: 2026-11-12 · Version 0.1.0-SNAPSHOT · Primary platform: macOS 26.0.1 / A
 | M1 minimal end-to-end library | **Done** (exit criteria met on osx-aarch64) |
 | M2 host integration & rendering | **Done for the wrapped subset**; remaining callbacks are raw-only |
 | M3 Kitty graphics & animation | **Done** (no-UI fixture tests; PNG needs a host decoder — raw API) |
-| M4 portable release | **Partial**: 2 of 5 platforms verified; CI and Central release not executed |
+| M4 portable release | **Partial**: 4 of 5 platforms verified in CI (https://github.com/maxandersen/ghostty-vt-java/actions/runs/43278548345); Windows and Central release outstanding |
 
 ### Implemented (with tests)
 
@@ -130,14 +131,30 @@ concatenation: 222 B/cell; `Enum.values()` cloning: 32 B/cell); both fixed and g
     selects the library build). Upstream warns checkouts and tarballs are not the same; for
     1.0.1 they produced identical binaries here.
 
+## CI (GitHub Actions, private repo maxandersen/ghostty-vt-java)
+
+Run https://github.com/maxandersen/ghostty-vt-java/actions/runs/43278548345: all 6 jobs green.
+
+| Job | Result |
+|---|---|
+| native-and-test macos-15 (osx-aarch64) | signed tarballs verified, offline build, 14 + 58 tests, smoke |
+| native-and-test macos-15-intel (osx-x86_64) | same |
+| native-and-test ubuntu-24.04 (linux-x86_64) | same + glibc ≤ 2.28 assertion (needs 2.27) + smoke in `rockylinux:8` (`ldd (GNU libc) 2.28`) |
+| native-and-test ubuntu-24.04-arm (linux-aarch64) | same |
+| bindings-up-to-date macos-15 | regenerated bindings byte-identical to the committed ones; 209/209 exported |
+| bindings-up-to-date ubuntu-24.04 | LP64-equivalent (only `C_LONG` vs `C_LONG_LONG`); 209/209 exported from the `.so` |
+
+The first CI runs found three real problems, all fixed:
+1. `check-abi.sh` used `nm` output that differs between GNU and LLVM, and ELF exports are
+   versioned (`ghostty_alloc@@GHOSTTY_VT_1.0`), so nothing matched → POSIX format + strip version.
+2. jextract on Linux emits `C_LONG` where macOS emits `C_LONG_LONG` for `uint64_t` → macOS is the
+   canonical generator; Linux verifies LP64 equivalence.
+3. **The native Linux build required GLIBC_2.36** (the runner's glibc) → Linux targets now always
+   pin `linux-gnu.2.28`. Side effect: CI-native and macOS-cross Linux builds are byte-identical.
+
 ## Unverified
 
-* `.github/workflows/ci.yml` has **not been run** on GitHub Actions (the `bindings-up-to-date` job
-  assumes jextract on Linux generates byte-identical sources to macOS; unverified).
-* Linux x86_64/aarch64: cross-compiled `.so` files export all 209 symbols, but **no runtime test**
-  (no Linux host or container available). They are kept out of `native-build/` so they are not packaged.
 * `-Dghostty.vt.useSystemLibrary=true` resolution path has no automated test.
-* CI installs `minisign` via apt/brew (Ubuntu package availability on the runners not checked).
 * The `Cleaner` leak fallback is not tested (GC-timing dependent).
 * Thread-safety beyond "one writer + one render thread" hand-off.
 
@@ -146,7 +163,6 @@ concatenation: 222 B/cell; `Enum.values()` cloning: 32 B/cell); both fixed and g
 | Item | Blocker / reason |
 |---|---|
 | Windows x86_64 | Generated layouts are LP64; Windows (LLP64) needs its own jextract run and per-platform binding selection. DLL cross-builds fine. |
-| Linux runtime verification | Needs a Linux machine/container or the CI run. |
 | Maven Central release | groupId ownership unconfirmed (`io.github.maxandersen` is provisional); signing/staging setup not done (`-Prelease` only attaches sources + javadoc). |
 | License review for redistributed binaries | Statically linked third-party code (simdutf, wuffs, highway, …) fetched by the Zig build needs a NOTICE review before publishing `ghostty-vt-natives`. |
 | macOS notarization | Binaries are ad-hoc linker-signed only. |

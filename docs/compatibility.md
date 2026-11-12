@@ -2,16 +2,25 @@
 
 ## Platforms (evidence, not aspiration)
 
-| Classifier | Native build | Runtime tests | Evidence |
-|---|---|---|---|
-| osx-aarch64 | ✔ | ✔ full suite (72 tests) + all examples | Apple M4, macOS, JDK 25.0.2 |
-| osx-x86_64 | ✔ (cross from arm64) | ✔ full suite (72 tests) + smoke | Temurin 25.0.5 x64 under Rosetta 2 |
-| linux-x86_64 | ✔ cross-compiled, 209 symbols exported | ✘ not run | no Linux host/container available |
-| linux-aarch64 | ✔ cross-compiled, 209 symbols exported | ✘ not run | " |
-| windows-x86_64 | ✔ cross-compiled DLL | ✘ **unsupported** | generated layouts are LP64 (see below) |
+| Classifier | Native build | Runtime tests | Requires | Evidence |
+|---|---|---|---|---|
+| osx-aarch64 | ✔ | ✔ 72 tests + examples | macOS 13.0+ | local Apple M4 (JDK 25.0.2) and GitHub `macos-15` |
+| osx-x86_64 | ✔ | ✔ 72 tests + smoke | macOS 13.0+ | local Rosetta 2 (Temurin 25.0.5 x64) and GitHub `macos-15-intel` |
+| linux-x86_64 | ✔ | ✔ 72 tests + smoke | glibc ≥ 2.28 (needs ≤ 2.27 symbols) | GitHub `ubuntu-24.04` + smoke in `rockylinux:8` container |
+| linux-aarch64 | ✔ | ✔ 72 tests + smoke | glibc ≥ 2.28 | GitHub `ubuntu-24.04-arm` + smoke in `rockylinux:8` container |
+| windows-x86_64 | ✔ cross-compiled DLL | ✘ **unsupported** | — | generated layouts are LP64 (see below) |
 
-Only verified platforms are staged into `ghostty-vt-natives` (classifier jars are created only for
-staged platforms).
+CI run with all of the above: https://github.com/maxandersen/ghostty-vt-java/actions/runs/43278548345
+
+Reproducibility: Linux binaries are byte-identical whether built natively on the CI runners or
+cross-compiled on macOS (linux-x86_64 `4459d3cc…`, linux-aarch64 `073bc49a…`). macOS binaries
+are reproducible on one machine but embed the build host's SDK version (26.2 locally vs 15.5 on
+the runner: 53 bytes differ), so cross-machine identity needs the same macOS SDK.
+
+Linux binaries always target `<arch>-linux-gnu.2.28` (`linux.glibc.min`), including native
+builds: without it, a build on Ubuntu 24.04 linked against the runner's glibc and required
+GLIBC_2.36 (would not load on RHEL 9 / Ubuntu 22.04). ELF exports are versioned
+(`ghostty_*@@GHOSTTY_VT_1.0`).
 
 ## Why Windows is excluded
 
@@ -19,7 +28,9 @@ jextract emits target-specific layouts. The committed bindings were generated on
 `long` = 64-bit, `size_t` ↦ `C_LONG`). On Windows (LLP64) `C_LONG` is 32-bit, so every `size_t`
 parameter/field would be mis-sized. Supporting Windows needs a second generation run on Windows
 and a platform-selecting facade (or a multi-release style split). Linux/macOS 64-bit share LP64,
-which is why one generation serves them — but Linux runtime is still unverified.
+which is why one generation serves them. (jextract on Linux spells `uint64_t` as `C_LONG`
+instead of macOS's `C_LONG_LONG`; both are 64-bit, and CI checks that this is the only
+difference.)
 
 ## Java
 
