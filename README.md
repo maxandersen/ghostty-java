@@ -1,0 +1,137 @@
+# ghostty-vt-java
+
+Java 25 (FFM) bindings for [libghostty-vt](https://github.com/ghostty-org/ghostty/tree/vt-1.0.1/include/ghostty/vt),
+Ghostty's terminal-emulation core: feed it bytes, get a screen.
+
+* **Does:** VT parsing and terminal state (via libghostty-vt), a reusable render state with native
+  dirty tracking, cell/style/color/cursor access, protocol replies, scrollback viewing, key/mouse/
+  focus/paste encoding, Kitty graphics (images, placements, animation), and the **entire** C API as
+  generated raw bindings.
+* **Doesn't:** draw anything, spawn shells, manage PTYs, read keyboards, download binaries, or keep
+  its own copy of the screen. No JavaFX/Swing/Kotlin/JLine/Pty4J dependencies.
+* Independent project, not affiliated with Ghostty. Status: 0.1.0-SNAPSHOT. See
+  [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
+
+## Requirements
+
+JDK 25+, and the native-access flag: `--enable-native-access=ALL-UNNAMED` (class path) or
+`--enable-native-access=io.github.maxandersen.ghosttyvt.ffm,io.github.maxandersen.ghosttyvt`
+(module path).
+
+## Install
+
+Not on Maven Central yet (the groupId `io.github.maxandersen` is provisional). Build locally
+(see below) and `mvn install`, then:
+
+```xml
+<dependency>
+  <groupId>io.github.maxandersen</groupId><artifactId>ghostty-vt</artifactId><version>0.1.0-SNAPSHOT</version>
+</dependency>
+<dependency> <!-- native binary; use your platform's classifier -->
+  <groupId>io.github.maxandersen</groupId><artifactId>ghostty-vt-natives</artifactId>
+  <version>0.1.0-SNAPSHOT</version><classifier>osx-aarch64</classifier><scope>runtime</scope>
+</dependency>
+```
+
+Gradle: `implementation("io.github.maxandersen:ghostty-vt:0.1.0-SNAPSHOT")` and
+`runtimeOnly("io.github.maxandersen:ghostty-vt-natives:0.1.0-SNAPSHOT:osx-aarch64")`.
+
+## Write bytes, read a row
+
+```java
+try (GhosttyTerminal t = GhosttyTerminal.create(80, 24);
+     RenderState r = t.createRenderState()) {
+    t.write("Hello \u001b[32mGhostty\u001b[0m!");   // bytes are canonical: t.write(byte[]) / MemorySegment
+    r.update();
+    System.out.println(r.row(0).text());            // Hello Ghostty!
+    TerminalCell c = r.row(0).cell(6);              // owned snapshot: "G", Palette[2]
+}
+```
+
+Render loop without per-cell allocation:
+
+```java
+r.update();
+r.forEachDirtyRow(row -> row.forEachCell(cell -> draw(row.index(), cell.column(),
+        cell.codePoint(), cell.foregroundRgb(), cell.backgroundRgb(), cell.styleFlags())));
+r.clean();   // next update reports only new damage (RenderDamage.None / Full / Rows[...])
+```
+
+## Give terminal replies back to the PTY
+
+```java
+t.effects().onWritePty(bytes -> pty.getOutputStream().write(bytes)); // your transport
+t.write(ptyOutputChunk);  // e.g. "ESC[6n" → onWritePty receives "ESC[row;colR" before write returns
+byte[] keys = t.input().encodeKey(KeyEvent.press(GhosttyVt.GHOSTTY_KEY_C(), TerminalInput.CTRL, null, 'c'));
+```
+
+Callbacks run synchronously inside `write()`; don't write to the same terminal from one (it
+throws). Exceptions from callbacks are rethrown from `write()` as `GhosttyCallbackException`.
+
+## Raw bindings
+
+Everything in `include/ghostty/vt.h` is in `io.github.maxandersen.ghosttyvt.ffm.generated.GhosttyVt`
+(jextract naming kept). Use them on a facade terminal, or on their own:
+
+```java
+t.withNativeHandle(h -> {                       // serialized with writes/close; don't leak h
+    try (Arena a = Arena.ofConfined()) {
+        MemorySegment x = a.allocate(JAVA_SHORT);
+        ghostty_terminal_get(h, GHOSTTY_TERMINAL_DATA_CURSOR_X(), x);
+    }
+});
+```
+
+Full raw-only program: [`examples/raw-ffm`](examples/raw-ffm/src/main/java/examples/RawFfm.java).
+Call `GhosttyLibrary.load()` first for readable load errors. Avoid `import static GhosttyVt.*`
+next to the facade: its `GhosttyTerminal` layout field shadows the facade class.
+
+## When borrowed things expire
+
+| Thing | Valid until |
+|---|---|
+| `TerminalRow`, `CellView` | next `RenderState.update()`/`close()` (`CellView`: only inside `forEachCell`) → `StaleViewException` |
+| pixels from `graphics().withPixels(id, seg -> …)` | the end of that callback (use `copyPixels` to keep) |
+| native handle in `withNativeHandle` | the end of that callback |
+| `TerminalCell`, `String`s, `Cursor`, `RenderColors`, `ImagePlacement`, `KittyImage` | forever (owned copies) |
+
+Details: [docs/ownership.md](docs/ownership.md).
+
+## How the native binary is chosen
+
+1. `-Dghostty.vt.library=/path/to/libghostty-vt.{dylib,so}`
+2. `-Dghostty.vt.useSystemLibrary=true` → `java.library.path`, then the OS loader
+3. bundled `ghostty-vt-natives` jar for the detected classifier (SHA-256 checked, extracted to a
+   temp dir or `-Dghostty.vt.extractDir`)
+
+The version is checked before use (same major, ≥ 1.0.1); failures report path, expected/actual
+version, OS/arch and the native-access flag. Never downloads anything.
+
+| Platform | Status |
+|---|---|
+| osx-aarch64 | ✔ tested (full suite) |
+| osx-x86_64 | ✔ tested (full suite, Rosetta 2) |
+| linux-x86_64 / linux-aarch64 | builds (cross-compiled); **runtime untested** |
+| windows-x86_64 | not supported yet (LP64-only generated layouts) |
+
+See [docs/compatibility.md](docs/compatibility.md).
+
+## Build from source
+
+```sh
+mise install zig@0.17.1                 # or any Zig 0.17.x; set ZIG=/path/to/zig
+scripts/pin-upstream.sh                 # Ghostty vt-1.0.1 @ 108cacb1
+scripts/build-native.sh                 # → native-build/<classifier>/ (reproducible, stripped)
+mvn install                             # 72 tests; installs artifacts for the examples
+mvn -q -pl examples/ansi-stream exec:exec    # also: smoke, raw-ffm, render-damage, kitty-images
+```
+
+Regenerate bindings: `scripts/generate-bindings.sh` (jextract 25), verify with `scripts/check-abi.sh`.
+More: [docs/native-build.md](docs/native-build.md), [docs/architecture.md](docs/architecture.md),
+[docs/api-notes.md](docs/api-notes.md) (what was verified in the C headers).
+
+## How is this different from…
+
+* **GhosttyFX**: a JavaFX terminal *widget*. This is a UI-free library a widget could be built on.
+* **IntelliJ's terminal emulator**: a Kotlin/IntelliJ-platform emulator with its own model. This
+  delegates all emulation to libghostty-vt and keeps no screen model of its own.

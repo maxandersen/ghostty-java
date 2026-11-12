@@ -4,3 +4,4 @@ native-build/
 .tools/
 *.iml
 .idea/
+native-build-unverified/

@@ -7,6 +7,8 @@
 # nothing is ever downloaded at Java runtime.
 #
 #   scripts/build-native.sh [-Doptimize=ReleaseFast] [extra zig build args]
+#   TARGET_CLASSIFIER=linux-x86_64 scripts/build-native.sh   # cross-compile (build only; the
+#                                                            # result must still be tested on that OS)
 source "$(dirname "$0")/common.sh"
 require_src
 
@@ -21,16 +23,33 @@ fi
 echo "Using zig $("$ZIG" version) at $ZIG"
 
 OPT_ARGS=("$@")
-if [[ ${#OPT_ARGS[@]} -eq 0 ]]; then OPT_ARGS=(-Doptimize=ReleaseFast); fi
+# -Dstrip=true drops the debug map (absolute paths + archive mtimes) so builds are bit-reproducible.
+if [[ ${#OPT_ARGS[@]} -eq 0 ]]; then OPT_ARGS=(-Doptimize=ReleaseFast -Dstrip=true); fi
+
+CLASSIFIER="${TARGET_CLASSIFIER:-$(platform_classifier)}"
+case "$CLASSIFIER" in
+  osx-aarch64) ZTARGET=aarch64-macos; LIB=libghostty-vt.dylib ;;
+  osx-x86_64) ZTARGET=x86_64-macos; LIB=libghostty-vt.dylib ;;
+  linux-x86_64) ZTARGET=x86_64-linux-gnu; LIB=libghostty-vt.so ;;
+  linux-aarch64) ZTARGET=aarch64-linux-gnu; LIB=libghostty-vt.so ;;
+  windows-x86_64) ZTARGET=x86_64-windows-gnu; LIB=ghostty-vt.dll ;;
+  *) echo "unknown classifier $CLASSIFIER" >&2; exit 1 ;;
+esac
+if [[ "$CLASSIFIER" != "$(platform_classifier)" ]]; then
+  OPT_ARGS+=("-Dtarget=$ZTARGET")
+  # Separate prefix so a cross build never overwrites the host build.
+  OPT_ARGS+=(--prefix "zig-out-$CLASSIFIER")
+  PREFIX="zig-out-$CLASSIFIER"
+else
+  PREFIX="zig-out"
+fi
 
 (cd "$GHOSTTY_SRC" && "$ZIG" build -Demit-lib-vt "${OPT_ARGS[@]}")
 
-CLASSIFIER="$(platform_classifier)"
-LIB="$(native_lib_name)"
 OUT="$ROOT/native-build/$CLASSIFIER"
 mkdir -p "$OUT"
-src="$GHOSTTY_SRC/zig-out/lib/$LIB"
-[[ -e "$src" ]] || src="$GHOSTTY_SRC/zig-out/bin/$LIB"
+src="$GHOSTTY_SRC/$PREFIX/lib/$LIB"
+[[ -e "$src" ]] || src="$GHOSTTY_SRC/$PREFIX/bin/$LIB"
 [[ -e "$src" ]] || { echo "built library $LIB not found in zig-out" >&2; exit 1; }
 cp -L "$src" "$OUT/$LIB"
 chmod 0755 "$OUT/$LIB"
