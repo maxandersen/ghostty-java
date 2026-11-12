@@ -17,12 +17,15 @@
 source "$(dirname "$0")/common.sh"
 require_src
 
-ZIG="${ZIG:-$(command -v zig || true)}"
+ZIG="${ZIG:-}"
+# Prefer the verified Zig from scripts/install-zig.sh, then PATH, then mise.
+[[ -z "$ZIG" && -x "$ROOT/.tools/zig-$(prop zig.version)/zig" ]] && ZIG="$ROOT/.tools/zig-$(prop zig.version)/zig"
+[[ -z "$ZIG" ]] && ZIG="$(command -v zig || true)"
 if [[ -z "$ZIG" ]] && command -v mise >/dev/null 2>&1; then
   ZIG="$(mise where "zig@$(prop zig.version)" 2>/dev/null)/zig" || true
 fi
 if [[ -z "$ZIG" || ! -x "$ZIG" ]]; then
-  echo "zig not found. Install Zig $(prop zig.version) (e.g. 'mise install zig@$(prop zig.version)') or set ZIG." >&2
+  echo "zig not found. Run scripts/install-zig.sh (downloads + verifies Zig $(prop zig.version)) or set ZIG." >&2
   exit 1
 fi
 echo "Using zig $("$ZIG" version) at $ZIG"

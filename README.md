@@ -118,7 +118,7 @@ See [docs/compatibility.md](docs/compatibility.md).
 ## Build from source
 
 ```sh
-mise install zig@0.17.1                 # or any Zig 0.17.x; set ZIG=/path/to/zig
+scripts/install-zig.sh                  # verified Zig 0.17.1 into .tools/ (or use any Zig 0.17.x via ZIG=...)
 scripts/pin-upstream.sh                 # download + verify (sha256, minisign) libghostty-vt 1.0.1 release tarballs
 scripts/build-native.sh                 # offline build → native-build/<classifier>/ (reproducible)
 mvn install                             # 72 tests; installs artifacts for the examples

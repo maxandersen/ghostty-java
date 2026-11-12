@@ -35,6 +35,7 @@ produce byte-identical libraries.
 ## Commands
 
 ```sh
+scripts/install-zig.sh                     # optional: download Zig 0.17.1 into .tools/ (pinned sha256 + minisign)
 scripts/pin-upstream.sh                    # fetch + verify release tarballs into .ghostty-dist/
 scripts/build-native.sh                    # host build → native-build/<classifier>/
 TARGET_CLASSIFIER=linux-x86_64 scripts/build-native.sh   # cross build (build-only evidence!)
