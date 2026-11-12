@@ -1,0 +1,6 @@
+target/
+.ghostty-src/
+native-build/
+.tools/
+*.iml
+.idea/
