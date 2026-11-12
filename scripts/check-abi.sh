@@ -25,7 +25,12 @@ if [[ -f "$LIB" ]]; then
     | perl -0ne 'while (/GHOSTTY_API[^;(]*?\b(ghostty_[a-z0-9_]+)\s*\(/g) { print "$1\n" }' \
     | sort -u > "$TMP/declared.txt"
   if command -v nm >/dev/null; then
-    nm -g "$LIB" 2>/dev/null | awk '$2 ~ /T/ {print $3}' | sed 's/^_//' | grep '^ghostty_' | sort -u > "$TMP/exported.txt"
+    # Exported dynamic symbols. Stripped ELF has no regular symtab, so use -D there.
+    if [[ "$LIB" == *.so ]]; then
+      nm -D --defined-only "$LIB" | awk '$2 ~ /T/ {print $3}' | grep '^ghostty_' | sort -u > "$TMP/exported.txt"
+    else
+      nm -gU "$LIB" | awk '$2 ~ /T/ {print $3}' | sed 's/^_//' | grep '^ghostty_' | sort -u > "$TMP/exported.txt"
+    fi
     missing="$(comm -23 "$TMP/declared.txt" "$TMP/exported.txt")"
     if [[ -n "$missing" ]]; then
       echo "FAIL: declared but not exported by $LIB:"; echo "$missing"; status=1

@@ -15,8 +15,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-14,         classifier: osx-aarch64 }   # verified locally (Apple M4)
-          - { os: macos-13,         classifier: osx-x86_64 }    # verified locally under Rosetta 2
+          - { os: macos-15,         classifier: osx-aarch64 }   # verified locally (Apple M4)
+          - { os: macos-15-intel,   classifier: osx-x86_64 }    # verified locally under Rosetta 2
           - { os: ubuntu-24.04,     classifier: linux-x86_64 }  # cross-build verified; runtime unverified
           - { os: ubuntu-24.04-arm, classifier: linux-aarch64 } # cross-build verified; runtime unverified
           # windows-x86_64 is excluded: the generated bindings are LP64-only (see docs/compatibility.md).
@@ -34,13 +34,14 @@ jobs:
         run: REQUIRE_SIGNATURE=1 scripts/pin-upstream.sh
       - name: Build libghostty-vt offline (reproducible, stripped, baseline CPU)
         run: scripts/build-native.sh
-      - name: Build + test (mvn verify)
-        run: mvn -B verify
+      - name: Build + test (mvn install, so examples can resolve the artifacts)
+        run: mvn -B install
       - name: Smoke test the packaged natives
         run: mvn -B -q -pl examples/smoke exec:exec
       - name: Dependency tree must not contain UI/PTY libraries
         run: |
           mvn -B -q -pl ghostty-vt,ghostty-vt-ffm dependency:tree -DoutputFile=deps.txt -DappendOutput=true
+          cat ghostty-vt*/deps.txt
           ! grep -Ei 'javafx|swing|kotlin|jline|pty4j|intellij' ghostty-vt*/deps.txt
       - uses: actions/upload-artifact@v4
         with:
