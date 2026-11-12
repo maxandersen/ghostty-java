@@ -32,7 +32,7 @@
 
   <properties>
     <!-- Tests are patched into the named module; the allocation test needs jdk.management. -->
-    <test.modules>--add-modules jdk.management --add-reads io.github.maxandersen.ghosttyvt=jdk.management,java.management</test.modules>
+    <test.modules>--add-modules jdk.management --add-reads dk.xam.ghostty.vt=jdk.management,java.management</test.modules>
     <test.argLine>${native.access} --illegal-native-access=deny ${test.modules}</test.argLine>
   </properties>
 
@@ -47,7 +47,7 @@
             <configuration>
               <compilerArgs>
                 <arg>--add-modules</arg><arg>jdk.management</arg>
-                <arg>--add-reads</arg><arg>io.github.maxandersen.ghosttyvt=jdk.management,java.management</arg>
+                <arg>--add-reads</arg><arg>dk.xam.ghostty.vt=jdk.management,java.management</arg>
               </compilerArgs>
             </configuration>
           </execution>

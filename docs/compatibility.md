@@ -37,7 +37,7 @@ difference.)
 JDK 25+ (FFM is final; `MemorySegment.reinterpret`, upcalls and `Linker` downcalls are restricted
 methods). Run with:
 
-* module path: `--enable-native-access=io.github.maxandersen.ghosttyvt.ffm,io.github.maxandersen.ghosttyvt`
+* module path: `--enable-native-access=dk.xam.ghostty.vt.ffm,dk.xam.ghostty.vt`
 * class path: `--enable-native-access=ALL-UNNAMED`
 
 Without the flag JDK 25 prints warnings; with `--illegal-native-access=deny` (used by our tests) it

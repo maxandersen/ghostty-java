@@ -1,8 +1,8 @@
 package examples;
 
-import io.github.maxandersen.ghosttyvt.GhosttyTerminal;
-import io.github.maxandersen.ghosttyvt.RenderDamage;
-import io.github.maxandersen.ghosttyvt.RenderState;
+import dk.xam.ghostty.vt.GhosttyTerminal;
+import dk.xam.ghostty.vt.RenderDamage;
+import dk.xam.ghostty.vt.RenderState;
 
 import java.lang.management.ManagementFactory;
 import java.nio.charset.StandardCharsets;

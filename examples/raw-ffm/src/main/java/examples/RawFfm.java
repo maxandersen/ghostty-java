@@ -1,14 +1,14 @@
 package examples;
 
-import io.github.maxandersen.ghosttyvt.ffm.GhosttyLibrary;
-import io.github.maxandersen.ghosttyvt.ffm.generated.GhosttyBuffer;
-import io.github.maxandersen.ghosttyvt.ffm.generated.GhosttyString;
+import dk.xam.ghostty.vt.ffm.GhosttyLibrary;
+import dk.xam.ghostty.vt.ffm.generated.GhosttyBuffer;
+import dk.xam.ghostty.vt.ffm.generated.GhosttyString;
 
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import java.nio.charset.StandardCharsets;
 
-import static io.github.maxandersen.ghosttyvt.ffm.generated.GhosttyVt.*;
+import static dk.xam.ghostty.vt.ffm.generated.GhosttyVt.*;
 import static java.lang.foreign.ValueLayout.*;
 
 /**

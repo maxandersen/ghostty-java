@@ -34,8 +34,8 @@
     <maven.compiler.release>25</maven.compiler.release>
     <junit.version>5.13.4</junit.version>
 
-    <module.ffm>io.github.maxandersen.ghosttyvt.ffm</module.ffm>
-    <module.facade>io.github.maxandersen.ghosttyvt</module.facade>
+    <module.ffm>dk.xam.ghostty.vt.ffm</module.ffm>
+    <module.facade>dk.xam.ghostty.vt</module.facade>
     <!-- Native access for both the generated bindings and the facade. The facade's own
          tests additionally use deny so a missing grant fails loudly instead of warning. -->
     <native.access>--enable-native-access=${module.ffm},${module.facade},ALL-UNNAMED</native.access>

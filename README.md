@@ -15,7 +15,7 @@ Ghostty's terminal-emulation core: feed it bytes, get a screen.
 ## Requirements
 
 JDK 25+, and the native-access flag: `--enable-native-access=ALL-UNNAMED` (class path) or
-`--enable-native-access=io.github.maxandersen.ghosttyvt.ffm,io.github.maxandersen.ghosttyvt`
+`--enable-native-access=dk.xam.ghostty.vt.ffm,dk.xam.ghostty.vt`
 (module path).
 
 ## Install
@@ -70,7 +70,7 @@ throws). Exceptions from callbacks are rethrown from `write()` as `GhosttyCallba
 
 ## Raw bindings
 
-Everything in `include/ghostty/vt.h` is in `io.github.maxandersen.ghosttyvt.ffm.generated.GhosttyVt`
+Everything in `include/ghostty/vt.h` is in `dk.xam.ghostty.vt.ffm.generated.GhosttyVt`
 (jextract naming kept). Use them on a facade terminal, or on their own:
 
 ```java

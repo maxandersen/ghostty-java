@@ -1,9 +1,9 @@
 package examples;
 
-import io.github.maxandersen.ghosttyvt.GhosttyTerminal;
-import io.github.maxandersen.ghosttyvt.ImagePlacement;
-import io.github.maxandersen.ghosttyvt.KittyGraphics;
-import io.github.maxandersen.ghosttyvt.RenderState;
+import dk.xam.ghostty.vt.GhosttyTerminal;
+import dk.xam.ghostty.vt.ImagePlacement;
+import dk.xam.ghostty.vt.KittyGraphics;
+import dk.xam.ghostty.vt.RenderState;
 
 import java.util.ArrayList;
 import java.util.Comparator;

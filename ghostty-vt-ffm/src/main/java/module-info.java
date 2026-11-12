@@ -1,14 +1,14 @@
 /**
  * Raw FFM bindings for libghostty-vt.
  *
- * <p>{@code io.github.maxandersen.ghosttyvt.ffm.generated} is the jextract output for the whole
- * public C API at the pinned upstream revision. {@code io.github.maxandersen.ghosttyvt.ffm}
- * holds the hand-written native loader ({@link io.github.maxandersen.ghosttyvt.ffm.GhosttyLibrary}).
+ * <p>{@code dk.xam.ghostty.vt.ffm.generated} is the jextract output for the whole
+ * public C API at the pinned upstream revision. {@code dk.xam.ghostty.vt.ffm}
+ * holds the hand-written native loader ({@link dk.xam.ghostty.vt.ffm.GhosttyLibrary}).
  *
- * <p>Run with {@code --enable-native-access=io.github.maxandersen.ghosttyvt.ffm} (module path)
+ * <p>Run with {@code --enable-native-access=dk.xam.ghostty.vt.ffm} (module path)
  * or {@code --enable-native-access=ALL-UNNAMED} (class path).
  */
-module io.github.maxandersen.ghosttyvt.ffm {
-    exports io.github.maxandersen.ghosttyvt.ffm;
-    exports io.github.maxandersen.ghosttyvt.ffm.generated;
+module dk.xam.ghostty.vt.ffm {
+    exports dk.xam.ghostty.vt.ffm;
+    exports dk.xam.ghostty.vt.ffm.generated;
 }

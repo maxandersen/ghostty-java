@@ -14,6 +14,19 @@ your code ──► ghostty-vt (facade, hand-written)  ──► ghostty-vt-ffm 
 | `ghostty-vt-natives` | `ghostty-vt-natives/<classifier>/<lib>` + `.sha256` + build properties. | nothing |
 | `examples/*` | smoke, ansi-stream, raw-ffm, render-damage, kitty-images. Not published. | |
 
+## Packages and modules
+
+| Package | JPMS module | Contents |
+|---|---|---|
+| `dk.xam.ghostty.vt` | `dk.xam.ghostty.vt` | facade |
+| `dk.xam.ghostty.vt.ffm` | `dk.xam.ghostty.vt.ffm` | loader, platform mapping, inline helpers |
+| `dk.xam.ghostty.vt.ffm.generated` | `dk.xam.ghostty.vt.ffm` | jextract output (do not edit) |
+
+`dk.xam.ghostty` is the base; `vt` names the upstream library (libghostty-vt) so bindings for
+other Ghostty libraries can live beside it. The natives jar has no packages (resources under the
+non-package directory `ghostty-vt-natives/`) and the automatic module name
+`dk.xam.ghostty.vt.natives`.
+
 Design rules followed:
 
 * **No parallel ABI.** The only hand-written native declarations are two bootstrap downcalls in

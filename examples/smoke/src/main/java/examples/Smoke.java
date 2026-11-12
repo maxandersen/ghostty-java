@@ -1,8 +1,8 @@
 package examples;
 
-import io.github.maxandersen.ghosttyvt.GhosttyTerminal;
-import io.github.maxandersen.ghosttyvt.RenderState;
-import io.github.maxandersen.ghosttyvt.ffm.GhosttyLibrary;
+import dk.xam.ghostty.vt.GhosttyTerminal;
+import dk.xam.ghostty.vt.RenderState;
+import dk.xam.ghostty.vt.ffm.GhosttyLibrary;
 
 /** Load check used by CI on every platform: exits 1 unless the native library works end to end. */
 public class Smoke {

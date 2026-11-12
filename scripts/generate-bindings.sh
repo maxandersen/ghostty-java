@@ -11,7 +11,7 @@
 source "$(dirname "$0")/common.sh"
 require_src
 
-PKG=io.github.maxandersen.ghosttyvt.ffm.generated
+PKG=dk.xam.ghostty.vt.ffm.generated
 PKG_DIR="${PKG//.//}"
 HEADER_CLASS=GhosttyVt
 DEST_ROOT="${1:-$ROOT/ghostty-vt-ffm/src/main/java}"
@@ -43,7 +43,7 @@ grep -v "Impl (type Declared" "$WORK/warnings.txt" || true
 
 # 3. Route symbol resolution through the project's explicit, verified loader instead of
 #    jextract's default loaderLookup(). This is the only post-processing step.
-perl -0pi -e 's/SymbolLookup\.loaderLookup\(\)\s*\.or\(Linker\.nativeLinker\(\)\.defaultLookup\(\)\);/io.github.maxandersen.ghosttyvt.ffm.GhosttyLibrary.symbolLookup();/g' \
+perl -0pi -e 's/SymbolLookup\.loaderLookup\(\)\s*\.or\(Linker\.nativeLinker\(\)\.defaultLookup\(\)\);/dk.xam.ghostty.vt.ffm.GhosttyLibrary.symbolLookup();/g' \
   "$WORK/out/$PKG_DIR"/*.java
 if ! grep -q "GhosttyLibrary.symbolLookup()" "$WORK/out/$PKG_DIR"/*.java; then
   echo "post-processing failed: SYMBOL_LOOKUP pattern not found (jextract output changed?)" >&2

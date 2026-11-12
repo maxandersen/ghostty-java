@@ -1,9 +1,9 @@
 package examples;
 
-import io.github.maxandersen.ghosttyvt.CellStyle;
-import io.github.maxandersen.ghosttyvt.CellWidth;
-import io.github.maxandersen.ghosttyvt.GhosttyTerminal;
-import io.github.maxandersen.ghosttyvt.RenderState;
+import dk.xam.ghostty.vt.CellStyle;
+import dk.xam.ghostty.vt.CellWidth;
+import dk.xam.ghostty.vt.GhosttyTerminal;
+import dk.xam.ghostty.vt.RenderState;
 
 import java.io.IOException;
 import java.io.InputStream;

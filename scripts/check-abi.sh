@@ -10,7 +10,7 @@ status=0
 
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 "$(dirname "$0")/generate-bindings.sh" "$TMP" >/dev/null
-PKG_DIR=io/github/maxandersen/ghosttyvt/ffm/generated
+PKG_DIR=dk/xam/ghostty/vt/ffm/generated
 COMMITTED="$ROOT/ghostty-vt-ffm/src/main/java/$PKG_DIR"
 if diff -ru "$COMMITTED" "$TMP/$PKG_DIR" > "$TMP/diff.txt"; then
   echo "OK: generated bindings are up to date"
