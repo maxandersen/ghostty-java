@@ -1,0 +1,124 @@
+package io.github.maxandersen.ghosttyvt;
+
+import io.github.maxandersen.ghosttyvt.ffm.generated.GhosttyTerminalBellFn;
+import io.github.maxandersen.ghosttyvt.ffm.generated.GhosttyTerminalPwdChangedFn;
+import io.github.maxandersen.ghosttyvt.ffm.generated.GhosttyTerminalTitleChangedFn;
+import io.github.maxandersen.ghosttyvt.ffm.generated.GhosttyTerminalWritePtyFn;
+
+import java.lang.foreign.MemorySegment;
+
+import static io.github.maxandersen.ghosttyvt.ffm.generated.GhosttyVt.*;
+import static java.lang.foreign.ValueLayout.JAVA_BYTE;
+
+/**
+ * Typed registration for the libghostty-vt effect callbacks that this facade wraps. Each maps to
+ * one {@code GHOSTTY_TERMINAL_OPT_*} callback in {@code terminal.h}:
+ *
+ * <table>
+ *   <tr><th>Method</th><th>Native option</th><th>Fires when</th></tr>
+ *   <tr><td>{@link #onWritePty}</td><td>WRITE_PTY</td><td>the terminal replies to a query (DA, DSR, DECRQM, ...)</td></tr>
+ *   <tr><td>{@link #onBell}</td><td>BELL</td><td>BEL (0x07) is received</td></tr>
+ *   <tr><td>{@link #onTitleChanged}</td><td>TITLE_CHANGED</td><td>OSC 0/2 changed the title; read {@link GhosttyTerminal#title()}</td></tr>
+ *   <tr><td>{@link #onPwdChanged}</td><td>PWD_CHANGED</td><td>OSC 7 changed the working directory; read {@link GhosttyTerminal#pwd()}</td></tr>
+ * </table>
+ *
+ * <p>All callbacks run synchronously inside {@link GhosttyTerminal#write} on the writing thread.
+ * Reading terminal state from a callback is allowed; mutating it (write/resize/reset/close) throws.
+ * Exceptions are caught at the native boundary and rethrown from {@code write} as
+ * {@link GhosttyCallbackException}. Passing {@code null} unregisters (restores the native default).
+ *
+ * <p>Other native callbacks (clipboard, enquiry, XTVERSION, color scheme, size, ...) are not
+ * wrapped yet; register them with the raw bindings via {@link GhosttyTerminal#withNativeHandle},
+ * keeping your upcall stubs alive until the terminal is closed.
+ */
+public final class TerminalEffects {
+    private final GhosttyTerminal t;
+    private volatile PtyWriter ptyWriter;
+    private volatile Runnable bell, titleChanged, pwdChanged;
+    private MemorySegment ptyStub, bellStub, titleStub, pwdStub;
+
+    TerminalEffects(GhosttyTerminal t) {
+        this.t = t;
+    }
+
+    /** Where protocol replies go. Without one, queries get no reply (native default). */
+    public TerminalEffects onWritePty(PtyWriter writer) {
+        t.enter();
+        try {
+            this.ptyWriter = writer;
+            if (writer != null && ptyStub == null) {
+                ptyStub = GhosttyTerminalWritePtyFn.allocate((term, ud, data, len) -> dispatch("write_pty", () -> {
+                    PtyWriter w = ptyWriter;
+                    if (w != null) w.write(data.reinterpret(len).toArray(JAVA_BYTE));
+                }), t.arena());
+            }
+            set(GHOSTTY_TERMINAL_OPT_WRITE_PTY(), writer == null ? MemorySegment.NULL : ptyStub, "WRITE_PTY");
+            return this;
+        } finally {
+            t.exit();
+        }
+    }
+
+    public TerminalEffects onBell(Runnable action) {
+        t.enter();
+        try {
+            this.bell = action;
+            if (action != null && bellStub == null) {
+                bellStub = GhosttyTerminalBellFn.allocate((term, ud) -> run("bell", bell), t.arena());
+            }
+            set(GHOSTTY_TERMINAL_OPT_BELL(), action == null ? MemorySegment.NULL : bellStub, "BELL");
+            return this;
+        } finally {
+            t.exit();
+        }
+    }
+
+    public TerminalEffects onTitleChanged(Runnable action) {
+        t.enter();
+        try {
+            this.titleChanged = action;
+            if (action != null && titleStub == null) {
+                titleStub = GhosttyTerminalTitleChangedFn.allocate((term, ud) -> run("title_changed", titleChanged), t.arena());
+            }
+            set(GHOSTTY_TERMINAL_OPT_TITLE_CHANGED(), action == null ? MemorySegment.NULL : titleStub, "TITLE_CHANGED");
+            return this;
+        } finally {
+            t.exit();
+        }
+    }
+
+    public TerminalEffects onPwdChanged(Runnable action) {
+        t.enter();
+        try {
+            this.pwdChanged = action;
+            if (action != null && pwdStub == null) {
+                pwdStub = GhosttyTerminalPwdChangedFn.allocate((term, ud) -> run("pwd_changed", pwdChanged), t.arena());
+            }
+            set(GHOSTTY_TERMINAL_OPT_PWD_CHANGED(), action == null ? MemorySegment.NULL : pwdStub, "PWD_CHANGED");
+            return this;
+        } finally {
+            t.exit();
+        }
+    }
+
+    private void run(String name, Runnable r) {
+        if (r != null) dispatch(name, r);
+    }
+
+    /** Runs Java code from an upcall: marks reentrancy, never lets a Throwable reach C. */
+    private void dispatch(String name, Runnable r) {
+        t.callbackDepth++;
+        try {
+            r.run();
+        } catch (Throwable e) {
+            t.recordCallbackFailure(name, e);
+        } finally {
+            t.callbackDepth--;
+        }
+    }
+
+    private void set(int option, MemorySegment fn, String name) {
+        // Callback options take the function pointer itself as the value.
+        GhosttyException.check(ghostty_terminal_set(t.handle(), option, fn), "ghostty_terminal_set(" + name + ")");
+    }
+}
