@@ -449,13 +449,15 @@ public final class RenderState implements AutoCloseable {
 
     int cellRawInt(long raw, int key, String name) {
         u64.set(JAVA_LONG, 0, 0);
-        check(ghostty_cell_get(raw, key, u64), "ghostty_cell_get(" + name + ")");
+        int r = ghostty_cell_get(raw, key, u64);
+        if (r != 0) throw new GhosttyException("ghostty_cell_get(" + name + ")", r);
         return u64.get(JAVA_INT, 0);
     }
 
     boolean cellRawBool(long raw, int key, String name) {
         u64.set(JAVA_LONG, 0, 0);
-        check(ghostty_cell_get(raw, key, u64), "ghostty_cell_get(" + name + ")");
+        int r = ghostty_cell_get(raw, key, u64);
+        if (r != 0) throw new GhosttyException("ghostty_cell_get(" + name + ")", r);
         return u64.get(JAVA_BOOLEAN, 0);
     }
 
@@ -551,8 +553,9 @@ public final class RenderState implements AutoCloseable {
         return Short.toUnsignedInt(u64.get(JAVA_SHORT, 0));
     }
 
+    /** Hot path: builds the message only on failure. {@code what} must be a constant. */
     private static void check(int r, String what) {
-        GhosttyException.check(r, what.startsWith("ghostty_") ? what : "render state " + what);
+        if (r != 0) throw new GhosttyException(what.startsWith("ghostty_") ? what : "render state " + what, r);
     }
 
     static {

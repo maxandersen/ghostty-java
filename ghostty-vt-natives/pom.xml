@@ -17,7 +17,7 @@
     actually built and staged; empty classifiers are skipped.</description>
 
   <properties>
-    <native.staging>${maven.multiModuleProjectDirectory}/native-build</native.staging>
+    <native.staging>${project.basedir}/../native-build</native.staging>
   </properties>
 
   <build>
@@ -40,34 +40,76 @@
             </manifestEntries>
           </archive>
         </configuration>
-        <executions>
-          <execution>
-            <id>osx-aarch64</id><goals><goal>jar</goal></goals>
-            <configuration><classifier>osx-aarch64</classifier><skipIfEmpty>true</skipIfEmpty>
-              <includes><include>ghostty-vt-natives/osx-aarch64/**</include></includes></configuration>
-          </execution>
-          <execution>
-            <id>osx-x86_64</id><goals><goal>jar</goal></goals>
-            <configuration><classifier>osx-x86_64</classifier><skipIfEmpty>true</skipIfEmpty>
-              <includes><include>ghostty-vt-natives/osx-x86_64/**</include></includes></configuration>
-          </execution>
-          <execution>
-            <id>linux-x86_64</id><goals><goal>jar</goal></goals>
-            <configuration><classifier>linux-x86_64</classifier><skipIfEmpty>true</skipIfEmpty>
-              <includes><include>ghostty-vt-natives/linux-x86_64/**</include></includes></configuration>
-          </execution>
-          <execution>
-            <id>linux-aarch64</id><goals><goal>jar</goal></goals>
-            <configuration><classifier>linux-aarch64</classifier><skipIfEmpty>true</skipIfEmpty>
-              <includes><include>ghostty-vt-natives/linux-aarch64/**</include></includes></configuration>
-          </execution>
-          <execution>
-            <id>windows-x86_64</id><goals><goal>jar</goal></goals>
-            <configuration><classifier>windows-x86_64</classifier><skipIfEmpty>true</skipIfEmpty>
-              <includes><include>ghostty-vt-natives/windows-x86_64/**</include></includes></configuration>
-          </execution>
-        </executions>
       </plugin>
     </plugins>
   </build>
+  <!-- One classifier jar per platform, created only if that platform was actually built and
+       staged (never publish an untested/empty platform artifact). -->
+  <profiles>
+    <profile>
+      <id>natives-osx-aarch64</id>
+      <activation><file><exists>${project.basedir}/../native-build/osx-aarch64/libghostty-vt.dylib</exists></file></activation>
+      <build><plugins><plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-jar-plugin</artifactId>
+        <executions><execution>
+          <id>osx-aarch64</id><goals><goal>jar</goal></goals>
+          <configuration><classifier>osx-aarch64</classifier>
+            <includes><include>ghostty-vt-natives/osx-aarch64/**</include></includes></configuration>
+        </execution></executions>
+      </plugin></plugins></build>
+    </profile>
+    <profile>
+      <id>natives-osx-x86_64</id>
+      <activation><file><exists>${project.basedir}/../native-build/osx-x86_64/libghostty-vt.dylib</exists></file></activation>
+      <build><plugins><plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-jar-plugin</artifactId>
+        <executions><execution>
+          <id>osx-x86_64</id><goals><goal>jar</goal></goals>
+          <configuration><classifier>osx-x86_64</classifier>
+            <includes><include>ghostty-vt-natives/osx-x86_64/**</include></includes></configuration>
+        </execution></executions>
+      </plugin></plugins></build>
+    </profile>
+    <profile>
+      <id>natives-linux-x86_64</id>
+      <activation><file><exists>${project.basedir}/../native-build/linux-x86_64/libghostty-vt.so</exists></file></activation>
+      <build><plugins><plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-jar-plugin</artifactId>
+        <executions><execution>
+          <id>linux-x86_64</id><goals><goal>jar</goal></goals>
+          <configuration><classifier>linux-x86_64</classifier>
+            <includes><include>ghostty-vt-natives/linux-x86_64/**</include></includes></configuration>
+        </execution></executions>
+      </plugin></plugins></build>
+    </profile>
+    <profile>
+      <id>natives-linux-aarch64</id>
+      <activation><file><exists>${project.basedir}/../native-build/linux-aarch64/libghostty-vt.so</exists></file></activation>
+      <build><plugins><plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-jar-plugin</artifactId>
+        <executions><execution>
+          <id>linux-aarch64</id><goals><goal>jar</goal></goals>
+          <configuration><classifier>linux-aarch64</classifier>
+            <includes><include>ghostty-vt-natives/linux-aarch64/**</include></includes></configuration>
+        </execution></executions>
+      </plugin></plugins></build>
+    </profile>
+    <profile>
+      <id>natives-windows-x86_64</id>
+      <activation><file><exists>${project.basedir}/../native-build/windows-x86_64/ghostty-vt.dll</exists></file></activation>
+      <build><plugins><plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-jar-plugin</artifactId>
+        <executions><execution>
+          <id>windows-x86_64</id><goals><goal>jar</goal></goals>
+          <configuration><classifier>windows-x86_64</classifier>
+            <includes><include>ghostty-vt-natives/windows-x86_64/**</include></includes></configuration>
+        </execution></executions>
+      </plugin></plugins></build>
+    </profile>
+  </profiles>
 </project>

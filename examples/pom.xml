@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>io.github.maxandersen</groupId>
+    <artifactId>ghostty-vt-java-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>ghostty-vt-examples</artifactId>
+  <packaging>pom</packaging>
+  <name>ghostty-vt examples</name>
+  <description>Runnable examples. Not published. Run one with:
+    mvn -q -pl examples/ansi-stream -am install exec:exec -DskipTests  (see README)</description>
+
+  <modules>
+    <module>smoke</module>
+    <module>ansi-stream</module>
+    <module>raw-ffm</module>
+    <module>render-damage</module>
+    <module>kitty-images</module>
+  </modules>
+
+  <properties>
+    <maven.deploy.skip>true</maven.deploy.skip>
+    <example.mainClass>MUST_BE_SET</example.mainClass>
+    <example.args></example.args>
+  </properties>
+
+
+  <build>
+    <pluginManagement>
+      <plugins>
+        <plugin>
+          <groupId>org.codehaus.mojo</groupId>
+          <artifactId>exec-maven-plugin</artifactId>
+          <configuration>
+            <!-- Plain class path on purpose: shows the ALL-UNNAMED flag consumers need. -->
+            <executable>java</executable>
+            <commandlineArgs>--enable-native-access=ALL-UNNAMED -cp %classpath ${example.mainClass} ${example.args}</commandlineArgs>
+          </configuration>
+        </plugin>
+      </plugins>
+    </pluginManagement>
+  </build>
+</project>

@@ -504,7 +504,7 @@ public final class GhosttyTerminal implements AutoCloseable {
     // ------------------------------------------------------------------ small getters
 
     static void check(int r, String what) {
-        GhosttyException.check(r, what.startsWith("ghostty_") ? what : "ghostty_terminal_get(" + what + ")");
+        if (r != 0) throw new GhosttyException(what.startsWith("ghostty_") ? what : "ghostty_terminal_get(" + what + ")", r);
     }
 
     private int getU16(int key, String name) {

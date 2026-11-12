@@ -11,8 +11,10 @@ public enum CellWidth {
     /** End-of-row placeholder when a wide character wrapped to the next row; holds no text. */
     SPACER_HEAD;
 
+    private static final CellWidth[] VALUES = values();
+
     static CellWidth of(int v) {
-        CellWidth[] all = values();
+        CellWidth[] all = VALUES;
         return v >= 0 && v < all.length ? all[v] : NARROW;
     }
 }
