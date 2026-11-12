@@ -35,15 +35,21 @@ OPT_ARGS=("$@")
 if [[ ${#OPT_ARGS[@]} -eq 0 ]]; then OPT_ARGS=(-Doptimize=ReleaseFast -Dstrip=true -Dcpu=baseline); fi
 
 CLASSIFIER="${TARGET_CLASSIFIER:-$(platform_classifier)}"
+# Minimum glibc for Linux binaries. Without an explicit target, a native Linux build links
+# against the *build host's* glibc (e.g. 2.36+ on Ubuntu 24.04) and won't load on older distros.
+GLIBC="$(prop linux.glibc.min)"
 case "$CLASSIFIER" in
   osx-aarch64) ZTARGET=aarch64-macos; LIB=libghostty-vt.dylib ;;
   osx-x86_64) ZTARGET=x86_64-macos; LIB=libghostty-vt.dylib ;;
-  linux-x86_64) ZTARGET=x86_64-linux-gnu; LIB=libghostty-vt.so ;;
-  linux-aarch64) ZTARGET=aarch64-linux-gnu; LIB=libghostty-vt.so ;;
+  linux-x86_64) ZTARGET=x86_64-linux-gnu.$GLIBC; LIB=libghostty-vt.so ;;
+  linux-aarch64) ZTARGET=aarch64-linux-gnu.$GLIBC; LIB=libghostty-vt.so ;;
   windows-x86_64) ZTARGET=x86_64-windows-gnu; LIB=ghostty-vt.dll ;;
   *) echo "unknown classifier $CLASSIFIER" >&2; exit 1 ;;
 esac
-[[ "$CLASSIFIER" != "$(platform_classifier)" ]] && OPT_ARGS+=("-Dtarget=$ZTARGET")
+# Linux: always pin the target (glibc floor), even for native builds. Others: only when crossing.
+if [[ "$CLASSIFIER" == linux-* || "$CLASSIFIER" != "$(platform_classifier)" ]]; then
+  OPT_ARGS+=("-Dtarget=$ZTARGET")
+fi
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT

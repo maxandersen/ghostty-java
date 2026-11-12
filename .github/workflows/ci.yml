@@ -38,6 +38,19 @@ jobs:
         run: mvn -B install
       - name: Smoke test the packaged natives
         run: mvn -B -q -pl examples/smoke exec:exec
+      - name: Linux binary must not need a glibc newer than linux.glibc.min
+        if: runner.os == 'Linux'
+        run: |
+          max=$(objdump -T native-build/${{ matrix.classifier }}/libghostty-vt.so | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -V | tail -1)
+          floor=$(grep '^linux.glibc.min=' third_party/ghostty.properties | cut -d= -f2)
+          echo "highest required glibc: $max (floor: $floor)"
+          [ "$(printf '%s\n%s\n' "$max" "$floor" | sort -V | tail -1)" = "$floor" ]
+      - name: Smoke test on an old distro (Rocky Linux 8, glibc 2.28)
+        if: runner.os == 'Linux'
+        run: |
+          cp=$(mvn -q -B -pl examples/smoke dependency:build-classpath -Dmdep.outputFile=/dev/stdout -Dmdep.includeScope=runtime):$PWD/examples/smoke/target/classes
+          docker run --rm -v "$HOME:$HOME" -v "$JAVA_HOME:$JAVA_HOME" -v "$PWD:$PWD" -w "$PWD" rockylinux:8 \
+            sh -c "ldd --version | head -1 && $JAVA_HOME/bin/java --enable-native-access=ALL-UNNAMED -cp '$cp' examples.Smoke"
       - name: Dependency tree must not contain UI/PTY libraries
         run: |
           mvn -B -q -pl ghostty-vt,ghostty-vt-ffm dependency:tree -DoutputFile=deps.txt -DappendOutput=true
