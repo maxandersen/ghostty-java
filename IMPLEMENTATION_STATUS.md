@@ -7,12 +7,13 @@ Date: 2026-11-12 · Version 0.1.0-SNAPSHOT · Primary platform: macOS 26.0.1 / A
 | | |
 |---|---|
 | Upstream | https://github.com/ghostty-org/ghostty |
-| Tag / commit | `vt-1.0.1` / `108cacb17ed8990840cd14abfce43d8ed8503ca1` (latest `vt-*` release; `main` was at `72ac7dce`, header 1.0.2, deliberately not used) |
+| Source | Signed release tarballs `libghostty-vt-1.0.1.tar.gz` (sha256 `333dfce9…37aa`) + `libghostty-vt-1.0.1-deps.tar.gz` (sha256 `91a4e109…356d`) from release.files.ghostty.org; minisign signatures verified with upstream's release key |
+| Tag / commit | `vt-1.0.1` / `108cacb17ed8990840cd14abfce43d8ed8503ca1` (informational + git fallback mode; latest `vt-*` release; `main` was at `72ac7dce`, header 1.0.2, deliberately not used) |
 | Header version | 1.0.1 (`GHOSTTY_VT_VERSION`), runtime `ghostty_version()` = `1.0.1` |
 | ABI | C ABI stable since 1.0 (per `vt.h`). 209 exported functions = all non-wasm `GHOSTTY_API` declarations |
 | License | MIT (Ghostty). Reproduced in `NOTICE` |
 | Toolchain | Zig 0.17.1, jextract 25+2-4 (LibClang 13), JDK 25.0.2 (Oracle OpenJDK), Maven 3.9.14 |
-| osx-aarch64 lib SHA-256 | `f93e2f7e693ec463838fda21da4bb45b15f4eb546a40ca2a8b9f44b6954477a8` (reproduced by 2 clean builds) |
+| osx-aarch64 lib SHA-256 | `f93e2f7e693ec463838fda21da4bb45b15f4eb546a40ca2a8b9f44b6954477a8` (identical across: 2 clean git builds, the offline tarball build, and a build without `-Dcpu=baseline`) |
 | osx-x86_64 lib SHA-256 | `af95d4fdc84eca2efffea544b563e42e7c000365611c8adcd8f8c3db014d788d` |
 
 ## Milestones
@@ -29,8 +30,10 @@ Date: 2026-11-12 · Version 0.1.0-SNAPSHOT · Primary platform: macOS 26.0.1 / A
 
 * **Build/repo**: Maven multi-module (`ghostty-vt-ffm`, `ghostty-vt`, `ghostty-vt-natives`,
   `examples/*`), JPMS modules, Java 25 `release`, MIT `LICENSE`, `NOTICE`, `.github/workflows/ci.yml`.
-* **Scripts**: `pin-upstream.sh` (verifies commit, tag and header version), `build-native.sh`
-  (host + cross, reproducible via `-Dstrip=true`, writes `.sha256` + provenance properties),
+* **Scripts**: `pin-upstream.sh` (downloads the release tarballs; checks pinned SHA-256, the
+  release `SHA256SUMS` and minisign signatures; refuses tampered files; git fallback mode),
+  `build-native.sh` (offline `--system` build with an empty Zig cache, host + cross, reproducible
+  via `-Dstrip=true`, `-Dcpu=baseline`, writes `.sha256` + provenance properties),
   `generate-bindings.sh` (deterministic; filters to `include/ghostty/**`; single post-processing
   step), `check-abi.sh` (regen+diff and declared⊆exported).
 * **Raw FFM module**: complete generated bindings for `vt.h` + all nested headers (209/209
@@ -70,8 +73,12 @@ Date: 2026-11-12 · Version 0.1.0-SNAPSHOT · Primary platform: macOS 26.0.1 / A
 ## Exact commands and results
 
 ```
-scripts/pin-upstream.sh        → Ghostty pinned at 108cacb1… (vt-1.0.1), header version 1.0.1
-scripts/build-native.sh        → Staged native-build/osx-aarch64/libghostty-vt.dylib (sha256 f93e2f7e…)   ~55 s cold
+scripts/pin-upstream.sh        → OK sha256 (both tarballs) · OK pinned hashes match release SHA256SUMS
+                                 OK minisign SHA256SUMS / source / deps · verified and unpacked
+  (tamper test: one appended byte → "CHECKSUM MISMATCH … Deleting it.", exit 1; build refuses)
+scripts/build-native.sh        → (with HTTP(S)_PROXY pointed at a dead port, i.e. offline)
+                                 Staged native-build/osx-aarch64/libghostty-vt.dylib (sha256 f93e2f7e…)   ~2m20s with empty cache
+GHOSTTY_SOURCE_MODE=git …      → same sha256 f93e2f7e… (git fallback still works)
 scripts/generate-bindings.sh   → Including 1449 ghostty symbols; Generated 104 files
 scripts/check-abi.sh           → OK: generated bindings are up to date
                                  OK: all 209 declared functions are exported by libghostty-vt.dylib
@@ -117,6 +124,11 @@ concatenation: 222 B/cell; `Enum.values()` cloning: 32 B/cell); both fixed and g
     `mouse/{event,encoder}.h`.
 11. Native builds aren't bit-reproducible on macOS without `-Dstrip=true` (debug map with absolute
     paths and mtimes); fixed by default flags.
+12. Upstream recommends `-Dcpu=baseline` for distributable builds; added. On macOS Ghostty's build
+    already forces a generic CPU (`genericMacOSTarget`), so it only changes Linux builds.
+13. A git checkout needs `-Demit-lib-vt`; the release tarball doesn't (its `LIB_VERSION` file
+    selects the library build). Upstream warns checkouts and tarballs are not the same; for
+    1.0.1 they produced identical binaries here.
 
 ## Unverified
 
@@ -125,6 +137,7 @@ concatenation: 222 B/cell; `Enum.values()` cloning: 32 B/cell); both fixed and g
 * Linux x86_64/aarch64: cross-compiled `.so` files export all 209 symbols, but **no runtime test**
   (no Linux host or container available). They are kept out of `native-build/` so they are not packaged.
 * `-Dghostty.vt.useSystemLibrary=true` resolution path has no automated test.
+* CI installs `minisign` via apt/brew (Ubuntu package availability on the runners not checked).
 * The `Cleaner` leak fallback is not tested (GC-timing dependent).
 * Thread-safety beyond "one writer + one render thread" hand-off.
 

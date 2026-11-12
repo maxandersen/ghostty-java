@@ -1,14 +1,19 @@
 #!/usr/bin/env bash
-# Build libghostty-vt from the pinned source for the host platform and stage it in
-# native-build/<classifier>/ where the ghostty-vt-natives module picks it up.
+# Build libghostty-vt from the verified pinned sources and stage it in
+# native-build/<classifier>/, where the ghostty-vt-natives module picks it up.
 #
-# Requires Zig (see zig.version in third_party/ghostty.properties). Set ZIG=/path/to/zig
-# to override. The Zig build fetches its own pinned dependencies at *build* time;
-# nothing is ever downloaded at Java runtime.
+#   scripts/build-native.sh                                  # host platform
+#   TARGET_CLASSIFIER=linux-x86_64 scripts/build-native.sh   # cross-compile (build only: the
+#                                                            # result must still be tested on that OS;
+#                                                            # stage it elsewhere with STAGE_DIR=...)
+#   scripts/build-native.sh -Doptimize=Debug                 # replace the default optimize/strip/cpu flags
 #
-#   scripts/build-native.sh [-Doptimize=ReleaseFast] [extra zig build args]
-#   TARGET_CLASSIFIER=linux-x86_64 scripts/build-native.sh   # cross-compile (build only; the
-#                                                            # result must still be tested on that OS)
+# Tarball mode (default) builds fully offline: --system points Zig at the verified dependency
+# tarball and a fresh, empty ZIG_GLOBAL_CACHE_DIR proves nothing else was used (upstream:
+# PACKAGING-LIBGHOSTTY.md). Git mode (GHOSTTY_SOURCE_MODE=git) uses -Demit-lib-vt and lets Zig
+# fetch dependencies. Nothing is ever downloaded at Java runtime.
+#
+# Requires Zig (zig.version in third_party/ghostty.properties). Set ZIG=/path/to/zig to override.
 source "$(dirname "$0")/common.sh"
 require_src
 
@@ -22,9 +27,12 @@ if [[ -z "$ZIG" || ! -x "$ZIG" ]]; then
 fi
 echo "Using zig $("$ZIG" version) at $ZIG"
 
+# Defaults for distributable binaries:
+#   ReleaseFast    upstream's recommended distribution mode
+#   strip          drops the debug map (absolute paths + archive mtimes) => bit-reproducible
+#   cpu=baseline   no host-specific CPU features (otherwise the binary only runs on CPUs like the build host)
 OPT_ARGS=("$@")
-# -Dstrip=true drops the debug map (absolute paths + archive mtimes) so builds are bit-reproducible.
-if [[ ${#OPT_ARGS[@]} -eq 0 ]]; then OPT_ARGS=(-Doptimize=ReleaseFast -Dstrip=true); fi
+if [[ ${#OPT_ARGS[@]} -eq 0 ]]; then OPT_ARGS=(-Doptimize=ReleaseFast -Dstrip=true -Dcpu=baseline); fi
 
 CLASSIFIER="${TARGET_CLASSIFIER:-$(platform_classifier)}"
 case "$CLASSIFIER" in
@@ -35,22 +43,29 @@ case "$CLASSIFIER" in
   windows-x86_64) ZTARGET=x86_64-windows-gnu; LIB=ghostty-vt.dll ;;
   *) echo "unknown classifier $CLASSIFIER" >&2; exit 1 ;;
 esac
-if [[ "$CLASSIFIER" != "$(platform_classifier)" ]]; then
-  OPT_ARGS+=("-Dtarget=$ZTARGET")
-  # Separate prefix so a cross build never overwrites the host build.
-  OPT_ARGS+=(--prefix "zig-out-$CLASSIFIER")
-  PREFIX="zig-out-$CLASSIFIER"
+[[ "$CLASSIFIER" != "$(platform_classifier)" ]] && OPT_ARGS+=("-Dtarget=$ZTARGET")
+
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+PREFIX="$WORK/out"
+BUILD_ARGS=(--prefix "$PREFIX")
+if [[ "$GHOSTTY_SOURCE_MODE" == "git" ]]; then
+  BUILD_ARGS+=(-Demit-lib-vt)
+  ZCACHE="${ZIG_GLOBAL_CACHE_DIR:-}"
 else
-  PREFIX="zig-out"
+  BUILD_ARGS+=(--system "$GHOSTTY_DEPS")
+  ZCACHE="$WORK/zig-global-cache"      # must be new and empty (see PACKAGING-LIBGHOSTTY.md)
+  rm -rf "$GHOSTTY_SRC/.zig-cache"     # local cache too, so every build starts clean
 fi
 
-(cd "$GHOSTTY_SRC" && "$ZIG" build -Demit-lib-vt "${OPT_ARGS[@]}")
+echo "zig build ${BUILD_ARGS[*]} ${OPT_ARGS[*]}"
+(cd "$GHOSTTY_SRC" && env ${ZCACHE:+ZIG_GLOBAL_CACHE_DIR="$ZCACHE"} "$ZIG" build "${BUILD_ARGS[@]}" "${OPT_ARGS[@]}")
 
-OUT="$ROOT/native-build/$CLASSIFIER"
+OUT="${STAGE_DIR:-$ROOT/native-build}/$CLASSIFIER"
 mkdir -p "$OUT"
-src="$GHOSTTY_SRC/$PREFIX/lib/$LIB"
-[[ -e "$src" ]] || src="$GHOSTTY_SRC/$PREFIX/bin/$LIB"
-[[ -e "$src" ]] || { echo "built library $LIB not found in zig-out" >&2; exit 1; }
+src="$PREFIX/lib/$LIB"
+[[ -e "$src" ]] || src="$PREFIX/bin/$LIB"
+[[ -e "$src" ]] || { echo "built library $LIB not found under $PREFIX" >&2; exit 1; }
 cp -L "$src" "$OUT/$LIB"
 chmod 0755 "$OUT/$LIB"
 SHA="$(sha256_of "$OUT/$LIB")"
@@ -59,10 +74,11 @@ cat > "$OUT/ghostty-vt-native.properties" <<PROPS
 classifier=$CLASSIFIER
 library=$LIB
 sha256=$SHA
-ghostty.commit=$GHOSTTY_COMMIT
+ghostty.vt.version=$GHOSTTY_VERSION
+ghostty.source=$(source_description)
 ghostty.tag=$GHOSTTY_TAG
-ghostty.vt.version=$(prop ghostty.vt.version)
+ghostty.commit=$GHOSTTY_COMMIT
 zig.version=$("$ZIG" version)
-build.args=-Demit-lib-vt ${OPT_ARGS[*]}
+build.args=$(echo "${BUILD_ARGS[*]} ${OPT_ARGS[*]}" | sed -e "s|$PREFIX|<tmp>|g" -e "s|$ROOT/||g")
 PROPS
 echo "Staged $OUT/$LIB (sha256 $SHA)"

@@ -5,3 +5,4 @@ native-build/
 *.iml
 .idea/
 native-build-unverified/
+.ghostty-dist/

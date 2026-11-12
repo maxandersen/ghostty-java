@@ -37,7 +37,9 @@ fails. `GhosttyLibrary.nativeAccessEnabled()` and the load diagnostics report th
 * Bindings are generated from one pinned header set (`third_party/ghostty.properties`).
 * At load, the library must have the same major version and be ≥ the header version (upstream rule
   in `version.h`). Newer minor versions are accepted; keys they add are simply unknown to us.
-* Upgrading the pin: edit `third_party/ghostty.properties`, `scripts/pin-upstream.sh`,
-  `scripts/build-native.sh`, `scripts/generate-bindings.sh`, review the generated diff, `mvn verify`.
+* Upgrading the pin: in `third_party/ghostty.properties` change the version, release base URL,
+  tarball names, both SHA-256 values (take them from the release's signed `SHA256SUMS`) and the
+  informational tag/commit; then run `scripts/pin-upstream.sh`, `scripts/build-native.sh`,
+  `scripts/generate-bindings.sh`, review the generated diff, `mvn verify`.
 * API compatibility of this library: 0.x — no stability promise yet. The raw module follows the C
   ABI one-to-one, so its compatibility is upstream's.

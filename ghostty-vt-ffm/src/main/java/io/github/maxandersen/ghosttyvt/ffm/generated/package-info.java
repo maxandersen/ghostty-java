@@ -3,9 +3,8 @@
  *
  * <p><b>Do not edit.</b> Regenerate with {@code scripts/generate-bindings.sh}.
  * <ul>
- *   <li>Upstream: https://github.com/ghostty-org/ghostty</li>
- *   <li>Tag: vt-1.0.1</li>
- *   <li>Commit: 108cacb17ed8990840cd14abfce43d8ed8503ca1</li>
+ *   <li>Upstream: https://github.com/ghostty-org/ghostty, libghostty-vt 1.0.1 (tag vt-1.0.1, commit 108cacb17ed8990840cd14abfce43d8ed8503ca1)</li>
+ *   <li>Release source tarball SHA-256: 333dfce97641ef9b536bb9e08907ad86abaaada50e8f7417b70d9284adef37aa</li>
  *   <li>Headers: include/ghostty/vt.h (+ all nested include/ghostty/vt/** headers)</li>
  *   <li>Generator: jextract 25+2-4</li>
  * </ul>

@@ -1,11 +1,41 @@
 # Building the native library
 
-Toolchain: Zig **0.17.x** (`minimum_zig_version = 0.17.0` at the pin; 0.17.1 used), git, bash.
-Nothing is downloaded at Java runtime. The Zig build fetches its pinned, hash-checked
-dependencies at build time.
+Toolchain: Zig **0.17.x** (`minimum_zig_version = 0.17.0` at the pin; 0.17.1 used), curl, bash,
+optionally `minisign`. Nothing is downloaded at Java runtime, and with the default (tarball)
+source mode nothing is downloaded during the native build either.
+
+## Source: signed release tarballs
+
+`third_party/ghostty.properties` pins the libghostty-vt **release tarballs** from
+`release.files.ghostty.org` (upstream's supported packaging path, see their
+`PACKAGING-LIBGHOSTTY.md`), by SHA-256:
+
+* `libghostty-vt-<v>.tar.gz`: the library source (contains `LIB_VERSION`, so `zig build` builds
+  the library without `-Demit-lib-vt`)
+* `libghostty-vt-<v>-deps.tar.gz`: every Zig package the build needs, passed as `--system`
+
+`scripts/pin-upstream.sh` downloads them once into `.ghostty-dist/downloads/` and then:
+
+1. checks each file against the pinned SHA-256 (a mismatch deletes the file and fails),
+2. checks the pinned hashes appear in the release's own `SHA256SUMS`,
+3. verifies the minisign signatures of `SHA256SUMS` and both tarballs with upstream's release key
+   (if `minisign` is installed; `REQUIRE_SIGNATURE=1` makes that mandatory, as CI does),
+4. unpacks fresh copies and writes a verification marker; the build scripts refuse sources
+   without it.
+
+`scripts/build-native.sh` then builds **offline**: `--system <deps>` and a new, empty
+`ZIG_GLOBAL_CACHE_DIR` (upstream requires an empty cache with Zig 0.17; it also proves nothing
+else was used). Tested: the build succeeds with all HTTP(S) traffic pointed at a dead proxy.
+
+Git fallback, for pinning an unreleased commit: `GHOSTTY_SOURCE_MODE=git scripts/pin-upstream.sh`
+clones `ghostty.repo` at `ghostty.commit` into `.ghostty-src/`; the other scripts honor the same
+variable (git builds use `-Demit-lib-vt` and let Zig fetch dependencies). For `vt-1.0.1` both modes
+produce byte-identical libraries.
+
+## Commands
 
 ```sh
-scripts/pin-upstream.sh                    # clone .ghostty-src at the pinned commit, verify tag + header version
+scripts/pin-upstream.sh                    # fetch + verify release tarballs into .ghostty-dist/
 scripts/build-native.sh                    # host build → native-build/<classifier>/
 TARGET_CLASSIFIER=linux-x86_64 scripts/build-native.sh   # cross build (build-only evidence!)
 scripts/generate-bindings.sh               # regenerate ghostty-vt-ffm/…/generated (needs jextract 25)
@@ -13,8 +43,9 @@ scripts/check-abi.sh                       # regen+diff, and declared ⊆ export
 mvn verify
 ```
 
-* Build flags: `zig build -Demit-lib-vt -Doptimize=ReleaseFast -Dstrip=true`. `-Demit-lib-vt` is
-  required in a git checkout (source tarballs carry a `LIB_VERSION` file instead).
+* Build flags: `zig build --system <deps> -Doptimize=ReleaseFast -Dstrip=true -Dcpu=baseline`.
+  `-Dcpu=baseline` keeps host-specific CPU features out of Linux builds (on macOS Ghostty's build
+  already forces a generic CPU, so the flag doesn't change the macOS binary).
 * `-Dstrip=true` makes builds **bit-reproducible**: without it the Mach-O debug map embeds absolute
   `.zig-cache` paths and archive mtimes (two clean builds differed in 281 bytes). With it, two clean
   osx-aarch64 builds produced the same SHA-256.

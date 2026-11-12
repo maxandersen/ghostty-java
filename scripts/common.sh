@@ -9,10 +9,25 @@ prop() { # prop <key>
   grep -E "^$1=" "$PIN_FILE" | head -1 | cut -d= -f2-
 }
 
+GHOSTTY_VERSION="$(prop ghostty.vt.version)"
 GHOSTTY_REPO="$(prop ghostty.repo)"
 GHOSTTY_TAG="$(prop ghostty.tag)"
 GHOSTTY_COMMIT="$(prop ghostty.commit)"
-GHOSTTY_SRC="${GHOSTTY_SRC:-$ROOT/.ghostty-src}"
+SOURCE_SHA256="$(prop ghostty.source.sha256)"
+DEPS_SHA256="$(prop ghostty.deps.sha256)"
+
+# tarball (default): verified release tarballs, offline build.
+# git: a checkout at ghostty.commit (for pinning unreleased commits; fetches deps at build time).
+GHOSTTY_SOURCE_MODE="${GHOSTTY_SOURCE_MODE:-tarball}"
+DIST_DIR="$ROOT/.ghostty-dist"
+if [[ "$GHOSTTY_SOURCE_MODE" == "git" ]]; then
+  GHOSTTY_SRC="${GHOSTTY_SRC:-$ROOT/.ghostty-src}"
+  GHOSTTY_DEPS=""
+else
+  GHOSTTY_SRC="${GHOSTTY_SRC:-$DIST_DIR/libghostty-vt-$GHOSTTY_VERSION}"
+  GHOSTTY_DEPS="${GHOSTTY_DEPS:-$DIST_DIR/libghostty-vt-$GHOSTTY_VERSION-deps}"
+fi
+MARKER=".ghostty-vt-java-verified"
 
 # Platform classifier, matching the Java-side mapping in GhosttyPlatform.
 platform_classifier() {
@@ -44,16 +59,37 @@ sha256_of() {
   else shasum -a 256 "$1" | cut -d' ' -f1; fi
 }
 
-require_src() {
-  if [[ ! -d "$GHOSTTY_SRC/.git" ]]; then
-    echo "Ghostty source not found at $GHOSTTY_SRC. Run scripts/pin-upstream.sh first." >&2
-    exit 1
+# Description of the source in use, recorded next to built binaries.
+source_description() {
+  if [[ "$GHOSTTY_SOURCE_MODE" == "git" ]]; then
+    echo "git $GHOSTTY_REPO@$GHOSTTY_COMMIT"
+  else
+    echo "tarball $(prop ghostty.source.file) sha256=$SOURCE_SHA256 + $(prop ghostty.deps.file) sha256=$DEPS_SHA256"
   fi
-  local head
-  head="$(git -C "$GHOSTTY_SRC" rev-parse HEAD)"
-  if [[ "$head" != "$GHOSTTY_COMMIT" ]]; then
-    echo "Ghostty source at $GHOSTTY_SRC is at $head, expected pinned $GHOSTTY_COMMIT." >&2
-    echo "Run scripts/pin-upstream.sh to reset it." >&2
-    exit 1
+}
+
+require_src() {
+  if [[ "$GHOSTTY_SOURCE_MODE" == "git" ]]; then
+    if [[ ! -d "$GHOSTTY_SRC/.git" ]]; then
+      echo "Ghostty checkout not found at $GHOSTTY_SRC. Run GHOSTTY_SOURCE_MODE=git scripts/pin-upstream.sh." >&2
+      exit 1
+    fi
+    local head
+    head="$(git -C "$GHOSTTY_SRC" rev-parse HEAD)"
+    if [[ "$head" != "$GHOSTTY_COMMIT" ]]; then
+      echo "Ghostty checkout at $GHOSTTY_SRC is at $head, expected pinned $GHOSTTY_COMMIT." >&2
+      exit 1
+    fi
+  else
+    # The marker is written by pin-upstream.sh only after checksum (and signature) verification.
+    if [[ ! -f "$GHOSTTY_SRC/$MARKER" || "$(cat "$GHOSTTY_SRC/$MARKER")" != "$SOURCE_SHA256 $DEPS_SHA256" ]]; then
+      echo "Verified libghostty-vt $GHOSTTY_VERSION sources not found at $GHOSTTY_SRC." >&2
+      echo "Run scripts/pin-upstream.sh first." >&2
+      exit 1
+    fi
+    if [[ "$(tr -d '[:space:]' < "$GHOSTTY_SRC/LIB_VERSION")" != "$GHOSTTY_VERSION" ]]; then
+      echo "LIB_VERSION in $GHOSTTY_SRC does not match pinned $GHOSTTY_VERSION" >&2
+      exit 1
+    fi
   fi
 }

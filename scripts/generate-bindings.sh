@@ -57,9 +57,8 @@ cat > "$WORK/out/$PKG_DIR/package-info.java" <<JAVA
  *
  * <p><b>Do not edit.</b> Regenerate with {@code scripts/generate-bindings.sh}.
  * <ul>
- *   <li>Upstream: $GHOSTTY_REPO</li>
- *   <li>Tag: $GHOSTTY_TAG</li>
- *   <li>Commit: $GHOSTTY_COMMIT</li>
+ *   <li>Upstream: $GHOSTTY_REPO, libghostty-vt $GHOSTTY_VERSION (tag $GHOSTTY_TAG, commit $GHOSTTY_COMMIT)</li>
+ *   <li>Release source tarball SHA-256: $SOURCE_SHA256</li>
  *   <li>Headers: include/ghostty/vt.h (+ all nested include/ghostty/vt/** headers)</li>
  *   <li>Generator: jextract $(prop jextract.version)</li>
  * </ul>
@@ -89,6 +88,7 @@ public final class GhosttyVtPin {
     public static final String UPSTREAM_REPO = "$GHOSTTY_REPO";
     public static final String UPSTREAM_TAG = "$GHOSTTY_TAG";
     public static final String UPSTREAM_COMMIT = "$GHOSTTY_COMMIT";
+    public static final String SOURCE_TARBALL_SHA256 = "$SOURCE_SHA256";
     public static final String JEXTRACT_VERSION = "$(prop jextract.version)";
 }
 JAVA

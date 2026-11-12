@@ -27,9 +27,12 @@ jobs:
         with: { distribution: temurin, java-version: '25' }
       - uses: mlugg/setup-zig@v2
         with: { version: 0.17.1 }
-      - name: Pin upstream Ghostty
-        run: scripts/pin-upstream.sh
-      - name: Build libghostty-vt (reproducible, stripped)
+      - name: Install minisign
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then brew install minisign; else sudo apt-get update && sudo apt-get install -y minisign; fi
+      - name: Fetch + verify release tarballs (sha256 + minisign)
+        run: REQUIRE_SIGNATURE=1 scripts/pin-upstream.sh
+      - name: Build libghostty-vt offline (reproducible, stripped, baseline CPU)
         run: scripts/build-native.sh
       - name: Build + test (mvn verify)
         run: mvn -B verify
@@ -58,7 +61,8 @@ jobs:
           curl -sSLo jx.tgz "$url"
           echo "$(curl -sSL "$url.sha256")  jx.tgz" | sha256sum -c -
           mkdir -p .tools && tar xzf jx.tgz -C .tools
-      - run: scripts/pin-upstream.sh
+      - run: sudo apt-get update && sudo apt-get install -y minisign
+      - run: REQUIRE_SIGNATURE=1 scripts/pin-upstream.sh
       - run: scripts/build-native.sh
       - name: Regenerate bindings and diff; check every declared function is exported
         run: scripts/check-abi.sh

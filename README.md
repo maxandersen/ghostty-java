@@ -120,8 +120,8 @@ See [docs/compatibility.md](docs/compatibility.md).
 
 ```sh
 mise install zig@0.17.1                 # or any Zig 0.17.x; set ZIG=/path/to/zig
-scripts/pin-upstream.sh                 # Ghostty vt-1.0.1 @ 108cacb1
-scripts/build-native.sh                 # → native-build/<classifier>/ (reproducible, stripped)
+scripts/pin-upstream.sh                 # download + verify (sha256, minisign) libghostty-vt 1.0.1 release tarballs
+scripts/build-native.sh                 # offline build → native-build/<classifier>/ (reproducible)
 mvn install                             # 72 tests; installs artifacts for the examples
 mvn -q -pl examples/ansi-stream exec:exec    # also: smoke, raw-ffm, render-damage, kitty-images
 ```

@@ -11,5 +11,6 @@ public final class GhosttyVtPin {
     public static final String UPSTREAM_REPO = "https://github.com/ghostty-org/ghostty";
     public static final String UPSTREAM_TAG = "vt-1.0.1";
     public static final String UPSTREAM_COMMIT = "108cacb17ed8990840cd14abfce43d8ed8503ca1";
+    public static final String SOURCE_TARBALL_SHA256 = "333dfce97641ef9b536bb9e08907ad86abaaada50e8f7417b70d9284adef37aa";
     public static final String JEXTRACT_VERSION = "25+2-4";
 }
