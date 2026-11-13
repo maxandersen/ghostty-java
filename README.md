@@ -20,21 +20,21 @@ JDK 25+, and the native-access flag: `--enable-native-access=ALL-UNNAMED` (class
 
 ## Install
 
-Not on Maven Central yet (the groupId `io.github.maxandersen` is provisional). Build locally
+Not on Maven Central yet (groupId `dk.xam.ghostty`). Build locally
 (see below) and `mvn install`, then:
 
 ```xml
 <dependency>
-  <groupId>io.github.maxandersen</groupId><artifactId>ghostty-vt</artifactId><version>0.1.0-SNAPSHOT</version>
+  <groupId>dk.xam.ghostty</groupId><artifactId>ghostty-vt</artifactId><version>0.1.0-SNAPSHOT</version>
 </dependency>
 <dependency> <!-- native binary; use your platform's classifier -->
-  <groupId>io.github.maxandersen</groupId><artifactId>ghostty-vt-natives</artifactId>
+  <groupId>dk.xam.ghostty</groupId><artifactId>ghostty-vt-natives</artifactId>
   <version>0.1.0-SNAPSHOT</version><classifier>osx-aarch64</classifier><scope>runtime</scope>
 </dependency>
 ```
 
-Gradle: `implementation("io.github.maxandersen:ghostty-vt:0.1.0-SNAPSHOT")` and
-`runtimeOnly("io.github.maxandersen:ghostty-vt-natives:0.1.0-SNAPSHOT:osx-aarch64")`.
+Gradle: `implementation("dk.xam.ghostty:ghostty-vt:0.1.0-SNAPSHOT")` and
+`runtimeOnly("dk.xam.ghostty:ghostty-vt-natives:0.1.0-SNAPSHOT:osx-aarch64")`.
 
 ## Write bytes, read a row
 

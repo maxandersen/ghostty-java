@@ -4,8 +4,8 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
 
-  <!-- NOTE: groupId is provisional. Confirm namespace ownership before publishing. -->
-  <groupId>io.github.maxandersen</groupId>
+  <!-- Publishing to Maven Central requires the dk.xam namespace to be verified (DNS TXT on xam.dk). -->
+  <groupId>dk.xam.ghostty</groupId>
   <artifactId>ghostty-vt-java-parent</artifactId>
   <version>0.1.0-SNAPSHOT</version>
   <packaging>pom</packaging>

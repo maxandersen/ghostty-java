@@ -163,7 +163,7 @@ The first CI runs found three real problems, all fixed:
 | Item | Blocker / reason |
 |---|---|
 | Windows x86_64 | Generated layouts are LP64; Windows (LLP64) needs its own jextract run and per-platform binding selection. DLL cross-builds fine. |
-| Maven Central release | groupId ownership unconfirmed (`io.github.maxandersen` is provisional); signing/staging setup not done (`-Prelease` only attaches sources + javadoc). |
+| Maven Central release | groupId `dk.xam.ghostty` chosen; the `dk.xam` namespace must be verified on Central (DNS TXT on xam.dk); signing/staging setup not done (`-Prelease` only attaches sources + javadoc). |
 | License review for redistributed binaries | Statically linked third-party code (simdutf, wuffs, highway, …) fetched by the Zig build needs a NOTICE review before publishing `ghostty-vt-natives`. |
 | macOS notarization | Binaries are ad-hoc linker-signed only. |
 | Facade coverage of remaining callbacks | clipboard read/write (OSC 52), enquiry, XTVERSION, size/color-scheme/device-attribute queries, notifications, progress, semantic prompt, render hold — available via raw bindings only. |
