@@ -24,6 +24,12 @@ class TerminalViewTest {
                 try (var view = new TerminalView(terminal, font)) {
                     var before = view.snapshot(null, null);
                     assertEquals(0xffc81e14, before.getPixelReader().getArgb(1, 1));
+                    terminal.selection().start(0, 0, dk.xam.ghostty.vt.Selection.Unit.CELL);
+                    view.refresh();
+                    assertNotEquals(0xffc81e14, view.snapshot(null, null).getPixelReader().getArgb(1, 1));
+                    terminal.selection().clear();
+                    view.refresh();
+                    assertEquals(0xffc81e14, view.snapshot(null, null).getPixelReader().getArgb(1, 1));
                     int w = (int) view.cellWidth(), h = (int) view.cellHeight();
                     boolean ink = false;
                     for (int x = 0; x < w; x++) for (int y = h; y < 2 * h; y++)

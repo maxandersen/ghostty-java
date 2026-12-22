@@ -107,6 +107,10 @@ public final class TerminalView extends Group implements AutoCloseable {
                 fg = bg;
                 bg = swap;
             }
+            if (cell.selected()) {
+                fg = colors.background();
+                bg = colors.foreground();
+            }
             if (bg != colors.background()) {
                 g.setFill(rgb(bg));
                 g.fillRect(x, y, size, height);

@@ -1,6 +1,7 @@
 package dk.xam.ghostty.javafx;
 
 import dk.xam.ghostty.vt.GhosttyTerminal;
+import dk.xam.ghostty.vt.Selection;
 import dk.xam.ghostty.vt.TerminalInput;
 import dk.xam.ghostty.vt.TerminalInput.MouseAction;
 import javafx.scene.input.MouseButton;
@@ -18,7 +19,8 @@ public final class TerminalMouse {
     private static final byte[] LOCAL = new byte[0];
     private final GhosttyTerminal terminal;
     private final EnumSet<MouseButton> pressed = EnumSet.noneOf(MouseButton.class);
-    private int width, height, cellHeight;
+    private int width, height, cellWidth, cellHeight;
+    private boolean selecting, clearOnRelease;
     private byte[] lastMotion;
     private double remainder;
     private boolean reporting;
@@ -31,6 +33,7 @@ public final class TerminalMouse {
         terminal.input().setMouseGeometry(width, height, cellWidth, cellHeight);
         this.width = width;
         this.height = height;
+        this.cellWidth = cellWidth;
         this.cellHeight = cellHeight;
         lastMotion = null;
         remainder = 0;
@@ -39,8 +42,40 @@ public final class TerminalMouse {
     /** Forget unfinished gestures on focus loss. */
     public void reset() {
         pressed.clear();
+        selecting = false;
         lastMotion = null;
         remainder = 0;
+    }
+
+    /**
+     * Optional local selection handler. Call only when encode returned null.
+     * Refresh the view after a handled event. The host decides whether to copy on release.
+     */
+    public boolean select(MouseEvent event) {
+        if (event.isConsumed()) return false;
+        var type = event.getEventType();
+        if (event.getButton() != MouseButton.PRIMARY
+                && !(type == MouseEvent.MOUSE_DRAGGED && event.isPrimaryButtonDown())) return false;
+        var selection = terminal.selection();
+        int column = Math.clamp((int) event.getX(), 0, width - 1) / cellWidth;
+        int row = Math.clamp((int) event.getY(), 0, height - 1) / cellHeight;
+        if (type == MouseEvent.MOUSE_PRESSED) {
+            var unit = switch (event.getClickCount()) {
+                case 2 -> Selection.Unit.WORD;
+                case 3 -> Selection.Unit.LINE;
+                default -> Selection.Unit.CELL;
+            };
+            selection.start(column, row, unit);
+            selecting = true;
+            clearOnRelease = unit == Selection.Unit.CELL;
+        } else if (selecting && type == MouseEvent.MOUSE_DRAGGED) {
+            clearOnRelease = false;
+            selection.extendTo(column, row);
+        } else if (selecting && type == MouseEvent.MOUSE_RELEASED) {
+            selecting = false;
+            if (clearOnRelease) selection.clear();
+        } else return false;
+        return true;
     }
 
     /** The host can reserve a press for selection. Its drag and release stay local. */

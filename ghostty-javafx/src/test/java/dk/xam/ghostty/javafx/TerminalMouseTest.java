@@ -26,6 +26,26 @@ class TerminalMouseTest {
                 ScrollEvent.VerticalTextScrollUnits.LINES, lines, 0, null);
     }
 
+    @Test void localSelectionCanOverrideTrackingAndSurvivesRelease() {
+        try (var t = GhosttyTerminal.create(12, 4)) {
+            var mouse = new TerminalMouse(t);
+            mouse.resize(120, 80, 10, 20);
+            t.write("hello world\033[?1002h\033[?1006h");
+            for (var type : java.util.List.of(MOUSE_PRESSED, MOUSE_DRAGGED, MOUSE_RELEASED)) {
+                var event = pointer(type, type == MOUSE_PRESSED ? 0 : 45, 5);
+                assertNull(mouse.encode(event, type == MOUSE_PRESSED));
+                assertTrue(mouse.select(event));
+            }
+            assertEquals("hello", t.selection().text());
+            for (int count : new int[]{2, 3, 1}) {
+                assertTrue(mouse.select(new MouseEvent(MOUSE_PRESSED, 65, 5, 65, 5, MouseButton.PRIMARY, count,
+                        false, false, false, false, true, false, false, false, false, false, null)));
+                assertTrue(mouse.select(pointer(MOUSE_RELEASED, 65, 5)));
+                assertEquals(count == 2 ? "world" : count == 3 ? "hello world" : "", t.selection().text());
+            }
+        }
+    }
+
     @Test void onlyReportedPressOwnsTheGesture() {
         try (var t = GhosttyTerminal.create(8, 4)) {
             var mouse = new TerminalMouse(t);
