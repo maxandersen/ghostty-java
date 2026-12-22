@@ -111,6 +111,23 @@ class InputTest {
     }
 
     @Test
+    void pasteConfirmationPrecedesEncodingAndUsesTheCurrentMode() {
+        try (var t = GhosttyTerminal.create(80, 24)) {
+            var input = t.input();
+            assertEquals("hello", s(input.encodePaste("hello", _ -> fail("safe text prompted"))));
+            String commands = "one\ntwo";
+            assertEquals(0, input.encodePaste(commands, _ -> false).length);
+            assertEquals("\033[200~one\ntwo\033[201~", s(input.encodePaste(commands, text -> {
+                assertEquals(commands, text);
+                t.write("\033[?2004h");
+                return true;
+            })));
+            assertEquals(0, input.encodePaste(commands, _ -> false).length);
+            assertEquals(0, input.encodePaste("", _ -> true).length);
+        }
+    }
+
+    @Test
     void inputClosedWithTerminal() {
         GhosttyTerminal t = GhosttyTerminal.create(10, 5);
         TerminalInput in = t.input();

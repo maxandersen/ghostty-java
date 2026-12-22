@@ -167,7 +167,7 @@ The first CI runs found three real problems, all fixed:
 | License review for redistributed binaries | Statically linked third-party code (simdutf, wuffs, highway, …) fetched by the Zig build needs a NOTICE review before publishing `ghostty-vt-natives`. |
 | macOS notarization | Binaries are ad-hoc linker-signed only. |
 | Facade coverage of remaining callbacks | clipboard read/write (OSC 52), enquiry, XTVERSION, size/color-scheme/device-attribute queries, notifications, progress, semantic prompt, render hold — available via raw bindings only. |
-| Facade coverage of other subsystems | formatter, selection & gestures, search, snapshot/restore, OSC/SGR parsers, tracked grid refs, overscan, `vt_write_until`, compression, custom allocator, `sys` (log/PNG decoder) — raw only. |
+| Facade coverage of other subsystems | general formatting, selection gesture handles, search, snapshot/restore, OSC/SGR parsers, tracked grid refs, overscan, `vt_write_until`, compression, custom allocator, `sys` (log/PNG decoder) — raw only. |
 | Overscan | `RenderState` assumes no overscan (rows == viewport); setting overscan via the raw API breaks the row index mapping. |
 | Kitty PNG | Needs a host PNG decoder via `ghostty_sys_set(DECODE_PNG)`; intentionally no decoder in core. |
 | JBang scripts, native-image, Tamboui adapter | Optional extensions (plan §13), not started. |

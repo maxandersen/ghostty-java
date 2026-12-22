@@ -265,6 +265,15 @@ public final class TerminalInput {
     }
 
     /**
+     * Ask the host before encoding unsafe text. No terminal lock is held during
+     * confirmation. A declined paste produces no bytes, not even bracket markers.
+     */
+    public byte[] encodePaste(String text, java.util.function.Predicate<String> confirmUnsafe) {
+        if (text.isEmpty() || (!isPasteSafe(text) && !confirmUnsafe.test(text))) return new byte[0];
+        return encodePaste(text);
+    }
+
+    /**
      * Encodes pasted text, using bracketed paste if the program enabled mode 2004 and stripping
      * unsafe control bytes the way libghostty-vt does. Check {@link #isPasteSafe(String)} first
      * and ask the user to confirm unsafe pastes.

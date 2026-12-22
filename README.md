@@ -145,7 +145,7 @@ view.close();    // when removing the view; the caller still owns terminal
 ```
 
 The view paints text, basic SGR styles and an underline cursor. It follows the terminal's
-grid, not the window size. Use one active renderer per terminal. Selection, IME,
+grid, not the window size. Use one active renderer per terminal. IME,
 images, blink, full style coverage and font fallback tuning are outside this baseline.
 
 ### Keyboard input
@@ -190,7 +190,13 @@ view.focusedProperty().addListener((_, _, focused) -> {
 });
 view.addEventHandler(MouseEvent.ANY, event -> {
     var bytes = mouse.encode(event, event.isShiftDown());
-    if (bytes == null) return;  // leave to host selection or other handlers
+    if (bytes == null) {
+        if (mouse.select(event)) {
+            view.refresh();
+            event.consume();
+        }
+        return;
+    }
     if (bytes.length > 0) enqueueInput(bytes);
     event.consume();
 });
@@ -205,7 +211,28 @@ view.addEventHandler(ScrollEvent.SCROLL, event -> {
 
 The press determines who owns the drag and release. A tracked application gets
 vertical wheel reports instead of local scrolling. Without tracking, wheel input
-moves the native viewport. The adapter does not implement selection itself.
+moves the native viewport. Call `mouse.select(event)` only for unhandled events
+to opt into dragging, double-click word selection and triple-click line selection.
+
+### Selection and paste
+
+The active screen owns the selection. Its anchor can scroll into history.
+Use zero-based viewport coordinates for `selection.start(column, row, unit)`
+and `selection.extendTo(column, row)`. A keyboard handler can call
+`selection.adjust(Selection.Adjust.RIGHT)` and refresh when it returns true.
+
+```java
+var selection = terminal.selection();
+String text = selection.text(); // empty if none; does not clear the highlight
+if (!text.isEmpty()) copyToClipboard(text);
+var bytes = terminal.input().encodePaste(clipboardText, this::confirmUnsafePaste);
+if (bytes.length > 0) enqueueInput(bytes);
+```
+
+Clipboard access, shortcuts and confirmation UI belong to the host. For copy-on-select,
+read the text on a handled mouse release. Ghostty joins soft wraps, preserves hard
+line breaks and applies bracketed paste when requested. Declining an unsafe paste
+sends nothing.
 
 See the [replay benchmark](benchmarks/README.md) for a local GhosttyFX comparison and
 [renderer choices](docs/rendering.md) for the distinction between the VT and embedding APIs.
