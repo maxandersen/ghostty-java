@@ -117,6 +117,7 @@ version, OS/arch and the native-access flag. Never downloads anything.
 | osx-aarch64, osx-x86_64 | ✔ full suite in CI + locally (macOS 13.0+) |
 | linux-x86_64, linux-aarch64 | ✔ full suite in CI; smoke on Rocky Linux 8 (glibc ≥ 2.28) |
 | windows-x86_64 | ✔ Windows 11 with an x64 JDK (tested under x64 emulation on Arm) |
+| windows-aarch64 | ✔ Windows 11 on Arm with a native Arm64 JDK |
 
 See [docs/compatibility.md](docs/compatibility.md).
 

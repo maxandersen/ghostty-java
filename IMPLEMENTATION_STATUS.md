@@ -25,7 +25,7 @@ Date: 2026-11-12 · Version 0.1.0-SNAPSHOT · Primary platform: macOS 26.0.1 / A
 | M1 minimal end-to-end library | **Done** (exit criteria met on osx-aarch64) |
 | M2 host integration & rendering | **Done for the wrapped subset**; remaining callbacks are raw-only |
 | M3 Kitty graphics & animation | **Done** (no-UI fixture tests; PNG needs a host decoder — raw API) |
-| M4 portable release | **Partial**: 4 of 5 platforms verified in CI (https://github.com/maxandersen/ghostty-java/actions/runs/43278548345); Windows verified locally, Windows CI and Central release pending |
+| M4 portable release | **Partial**: 4 of 6 platforms verified in CI (https://github.com/maxandersen/ghostty-java/actions/runs/43278548345); Windows verified locally, Windows CI and Central release pending |
 
 ### Implemented (with tests)
 
@@ -162,7 +162,7 @@ The first CI runs found three real problems, all fixed:
 
 | Item | Blocker / reason |
 |---|---|
-| Windows x86_64 CI | Local Windows 11 x64 emulation passed 71 tests + classifier smoke (Unix fake-library test skipped). Hosted Windows job added, not yet run. |
+| Windows CI | Windows 11 on Arm: both native Arm64 and emulated x64 passed 71 tests + classifier smoke (Unix fake-library test skipped). Hosted jobs added, not yet run. |
 | Maven Central release | groupId `dk.xam.ghostty` chosen; the `dk.xam` namespace must be verified on Central (DNS TXT on xam.dk); signing/staging setup not done (`-Prelease` only attaches sources + javadoc). |
 | License review for redistributed binaries | Statically linked third-party code (simdutf, wuffs, highway, …) fetched by the Zig build needs a NOTICE review before publishing `ghostty-vt-natives`. |
 | macOS notarization | Binaries are ad-hoc linker-signed only. |
