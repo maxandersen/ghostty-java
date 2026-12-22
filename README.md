@@ -138,7 +138,7 @@ A recording must contain only the output bytes; an asciinema JSON file is not a 
 In a JavaFX app, supply your own terminal and refresh after each batch of output:
 
 ```java
-var view = new TerminalView(terminal, Font.font("Monospaced", 16));
+var view = new TerminalView(terminal);
 terminal.write(bytes);
 view.refresh();  // FX thread; uses dirty rows after the initial paint
 view.finishOutput(); // at EOF, publish even an unterminated synchronized frame
@@ -160,8 +160,29 @@ faint and inverse text, strike, overline and five underline styles with SGR 58 c
 
 ### Fonts and emoji
 
-`view.setFont(font)` remeasures the grid and repaints without replacing the terminal.
-The host still resizes the terminal and PTY. Common box rules and solid Powerline
+The default is 15 pt. `TerminalFonts.defaults(size)` looks for installed JetBrains
+Mono Nerd Font Mono or JetBrains Mono, then SF Mono, Menlo, Cascadia Mono,
+Consolas, DejaVu Sans Mono, Liberation Mono and finally JavaFX Monospaced.
+No fonts are installed or downloaded. Inspect `view.fonts()` for the actual faces.
+
+To supply a regular face, use `new TerminalView(terminal, font)`. For full control,
+pass a per-view resolver instead. It runs on the FX thread at construction and
+when the size changes, not while painting:
+
+```java
+var view = new TerminalView(terminal, 15, size -> {
+    var faces = TerminalFonts.of(Font.font("Monospaced", size));
+    return new TerminalFonts(faces.regular(), faces.bold(),
+            new Font("My Custom Italic", size), faces.boldItalic());
+});
+view.setFontSize(18); // calls the resolver again
+```
+
+Return `TerminalFonts.defaults(size)` to delegate discovery to the library, or
+`TerminalFonts.of(font)` to resolve only the siblings of your own regular face.
+Explicit `view.setFont(font)` replaces the resolver with that face and its siblings.
+Only the regular face sets cell dimensions. Zoom repaints the existing terminal;
+the host still resizes the terminal and PTY. Common box rules and solid Powerline
 separators are drawn on the grid, independent of the installed font.
 
 Grapheme widths and glyph rendering are independent. Before feeding output, use

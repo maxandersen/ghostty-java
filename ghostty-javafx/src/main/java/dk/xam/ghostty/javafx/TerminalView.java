@@ -21,8 +21,6 @@ import javafx.scene.canvas.Canvas;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Rectangle;
 import javafx.scene.text.Font;
-import javafx.scene.text.FontPosture;
-import javafx.scene.text.FontWeight;
 import javafx.scene.text.Text;
 
 import javafx.util.Duration;
@@ -30,6 +28,7 @@ import javafx.util.Duration;
 import java.util.BitSet;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.DoubleFunction;
 import java.util.function.Predicate;
 
 /**
@@ -51,7 +50,8 @@ public final class TerminalView extends Group implements AutoCloseable {
     private TerminalMouse mouse;
     private AnimationTimer retry;
     private EmojiRenderer emoji;
-    private final Font[] fonts = new Font[4];
+    private TerminalFonts fonts;
+    private DoubleFunction<TerminalFonts> fontResolver;
     private double width, height;
     private boolean repaintAll;
     private record PasteTarget(Consumer<byte[]> send, Predicate<String> confirmUnsafe) {}
@@ -109,8 +109,18 @@ public final class TerminalView extends Group implements AutoCloseable {
         refresh();
     }
 
+    public TerminalView(GhosttyTerminal terminal) {
+        this(terminal, TerminalFonts.DEFAULT_SIZE, TerminalFonts::defaults);
+    }
+
     public TerminalView(GhosttyTerminal terminal, Font font) {
+        this(terminal, font.getSize(), fixedFace(font));
+    }
+
+    /** Resolve all faces on the FX thread at construction and on zoom, never during paint. */
+    public TerminalView(GhosttyTerminal terminal, double size, DoubleFunction<TerminalFonts> fontResolver) {
         this.terminal = terminal;
+        this.fontResolver = fontResolver;
         canvas.getGraphicsContext2D().setTextBaseline(VPos.CENTER);
         cursor.setStrokeType(javafx.scene.shape.StrokeType.INSIDE);
         cursorGlyph.setTextOrigin(VPos.CENTER);
@@ -122,24 +132,36 @@ public final class TerminalView extends Group implements AutoCloseable {
         visibleProperty().addListener(_ -> updateBlink());
         state = terminal.createRenderState();
         try {
-            setFont(font);
+            setFontSize(size);
         } catch (RuntimeException | Error failure) {
             state.close();
             throw failure;
         }
     }
 
-    /** Remeasure and repaint the current grid. The host still owns PTY and grid resizing. */
+    private static DoubleFunction<TerminalFonts> fixedFace(Font font) {
+        return size -> TerminalFonts.of(size == font.getSize() ? font : new Font(font.getName(), size));
+    }
+
+    public TerminalFonts fonts() { return fonts; }
+
+    /** Replace the discovery policy with a specific regular face and its siblings. */
     public void setFont(Font font) {
-        if (font.equals(fonts[0])) return;
+        fontResolver = fixedFace(font);
+        setFontSize(font.getSize());
+    }
+
+    /** Remeasure and repaint the current grid. The host still owns PTY and grid resizing. */
+    public void setFontSize(double size) {
+        if (!Double.isFinite(size) || size <= 0) throw new IllegalArgumentException("Invalid font size");
+        var resolved = fontResolver.apply(size);
+        if (resolved.equals(fonts)) return;
+        var font = resolved.regular();
         var sample = new Text("M");
         sample.setFont(font);
         width = Math.max(1, Math.round(sample.getLayoutBounds().getWidth()));
         height = Math.max(1, Math.round(sample.getLayoutBounds().getHeight()));
-        fonts[0] = font;
-        fonts[1] = Font.font(font.getFamily(), FontWeight.BOLD, font.getSize());
-        fonts[2] = Font.font(font.getFamily(), FontPosture.ITALIC, font.getSize());
-        fonts[3] = Font.font(font.getFamily(), FontWeight.BOLD, FontPosture.ITALIC, font.getSize());
+        fonts = resolved;
         repaintAll = true;
         refresh();
     }
@@ -283,7 +305,7 @@ public final class TerminalView extends Group implements AutoCloseable {
                 && !(blinkOff && cell.style().blink() && cell.style().faint())) {
             cursorGlyph.setOpacity(blinkOff && cell.style().blink() ? 0.5 : 1);
             cursorGlyph.setText(cell.text());
-            cursorGlyph.setFont(fonts[cell.style().flags() & (CellStyle.BOLD | CellStyle.ITALIC)]);
+            cursorGlyph.setFont(fonts.forStyle(cell.style().flags()));
             cursorGlyph.setFill(rgb(colors.background() == colors.cursor().orElse(colors.foreground())
                     ? colors.foreground() : colors.background()));
             cursorGlyph.setX(x);
@@ -339,7 +361,7 @@ public final class TerminalView extends Group implements AutoCloseable {
                 if (!text.equals(" ")) {
                     g.setFill(rgb(fg));
                     if (!drawSpecial(text, x, y, size)) {
-                        g.setFont(fonts[flags & (CellStyle.BOLD | CellStyle.ITALIC)]);
+                        g.setFont(fonts.forStyle(flags));
                         g.fillText(text, x, y + height / 2, size);
                     }
                 }

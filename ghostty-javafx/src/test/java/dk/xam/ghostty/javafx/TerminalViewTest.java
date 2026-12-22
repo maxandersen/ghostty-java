@@ -32,6 +32,47 @@ class TerminalViewTest {
         Platform.enterNestedEventLoop(pause);
     }
 
+    @Test void nerdFontStylesStayInTheRequestedFamily() {
+        var family = "JetBrainsMono Nerd Font Mono";
+        org.junit.jupiter.api.Assumptions.assumeTrue(Font.getFontNames(family).containsAll(java.util.List.of(
+                "JetBrainsMono NFM Regular", "JetBrainsMono NFM Italic", "JetBrainsMono NFM Bold", "JetBrainsMono NFM Bold Italic")));
+        var font = new Font("JetBrainsMono NFM Regular", 15);
+        var faces = TerminalFonts.of(font);
+        assertEquals("JetBrainsMono NFM Italic", faces.italic().getName());
+        assertEquals("JetBrainsMono NFM Bold", faces.bold().getName());
+        assertEquals("JetBrainsMono NFM Bold Italic", faces.boldItalic().getName());
+    }
+
+    @Test void fontPolicyIsPerViewAndOnlyRunsWhenChoosingASize() throws Exception {
+        var test = new FutureTask<Void>(() -> {
+            try (var t = GhosttyTerminal.create(12, 3)) {
+                try (var view = new TerminalView(t)) {
+                    assertEquals(15, view.fonts().regular().getSize());
+                }
+                var sizes = new java.util.ArrayList<Double>();
+                try (var view = new TerminalView(t, 12, size -> {
+                    sizes.add(size);
+                    var regular = Font.font("Monospaced", size);
+                    var accent = Font.font("Serif", size);
+                    return new TerminalFonts(regular, regular, accent, accent);
+                })) {
+                    t.write("\033[3mitalic\033[1m bold");
+                    view.refresh();
+                    assertEquals(java.util.List.of(12.0), sizes);
+                    double height = view.cellHeight();
+                    view.setFontSize(24);
+                    assertTrue(view.cellHeight() > height);
+                    assertEquals(Font.font("Serif", 24), view.fonts().italic());
+                    assertEquals(java.util.List.of(12.0, 24.0), sizes);
+                    assertThrows(IllegalArgumentException.class, () -> view.setFontSize(Double.NaN));
+                }
+            }
+            return null;
+        });
+        Platform.runLater(test);
+        test.get(10, TimeUnit.SECONDS);
+    }
+
     @Test void paletteOverridesAndDecorationsChangePixels() throws Exception {
         var test = new FutureTask<Void>(() -> {
             try (var t = GhosttyTerminal.create(12, 3)) {

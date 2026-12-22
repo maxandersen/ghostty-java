@@ -9,7 +9,6 @@ import javafx.scene.image.PixelFormat;
 import java.nio.file.Path;
 import javafx.application.Application;
 import javafx.scene.Scene;
-import javafx.scene.text.Font;
 import javafx.stage.Stage;
 
 public final class Playback {
@@ -29,7 +28,7 @@ public final class Playback {
         @Override public void start(Stage stage) throws Exception {
             terminal = GhosttyTerminal.create(80, 24);
             terminal.setDefaultColors(0xdce5f4, 0x131a26);
-            view = new TerminalView(terminal, Font.font("Monospaced", 16));
+            view = new TerminalView(terminal);
             var args = getParameters().getRaw();
             boolean png = !args.isEmpty() && args.getFirst().equals("--png");
             var input = png ? args.subList(1, args.size()) : args;
