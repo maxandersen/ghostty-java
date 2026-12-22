@@ -145,7 +145,7 @@ view.close();    // when removing the view; the caller still owns terminal
 
 The view paints text, basic SGR styles and an underline cursor. It follows the terminal's
 grid, not the window size. Hosts can use `TerminalKeys.encode(terminal.input(), event)` for
-basic shell input (typed text, navigation and Ctrl+letter); null means unhandled.
+basic shell input (typed text, navigation, F1–F24 and Ctrl+letter); null means unhandled.
 Full keyboard protocols, selection, IME, images, blink, full style coverage and
 font fallback tuning are outside this first baseline. Use one active renderer per terminal.
 See the [replay benchmark](benchmarks/README.md) for a local GhosttyFX comparison and

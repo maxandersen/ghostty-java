@@ -44,7 +44,31 @@ public final class TerminalInput {
         ARROW_UP(GHOSTTY_KEY_ARROW_UP()),
         ARROW_DOWN(GHOSTTY_KEY_ARROW_DOWN()),
         ARROW_LEFT(GHOSTTY_KEY_ARROW_LEFT()),
-        ARROW_RIGHT(GHOSTTY_KEY_ARROW_RIGHT());
+        ARROW_RIGHT(GHOSTTY_KEY_ARROW_RIGHT()),
+        F1(GHOSTTY_KEY_F1()),
+        F2(GHOSTTY_KEY_F2()),
+        F3(GHOSTTY_KEY_F3()),
+        F4(GHOSTTY_KEY_F4()),
+        F5(GHOSTTY_KEY_F5()),
+        F6(GHOSTTY_KEY_F6()),
+        F7(GHOSTTY_KEY_F7()),
+        F8(GHOSTTY_KEY_F8()),
+        F9(GHOSTTY_KEY_F9()),
+        F10(GHOSTTY_KEY_F10()),
+        F11(GHOSTTY_KEY_F11()),
+        F12(GHOSTTY_KEY_F12()),
+        F13(GHOSTTY_KEY_F13()),
+        F14(GHOSTTY_KEY_F14()),
+        F15(GHOSTTY_KEY_F15()),
+        F16(GHOSTTY_KEY_F16()),
+        F17(GHOSTTY_KEY_F17()),
+        F18(GHOSTTY_KEY_F18()),
+        F19(GHOSTTY_KEY_F19()),
+        F20(GHOSTTY_KEY_F20()),
+        F21(GHOSTTY_KEY_F21()),
+        F22(GHOSTTY_KEY_F22()),
+        F23(GHOSTTY_KEY_F23()),
+        F24(GHOSTTY_KEY_F24());
 
         private final int code;
         Key(int code) { this.code = code; }

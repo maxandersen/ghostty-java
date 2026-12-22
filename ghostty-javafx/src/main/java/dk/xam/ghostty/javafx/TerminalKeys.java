@@ -30,7 +30,9 @@ public final class TerminalKeys {
             case LEFT -> Key.ARROW_LEFT;
             case RIGHT -> Key.ARROW_RIGHT;
             case BACK_SPACE -> Key.BACKSPACE;
-            case ENTER, TAB, ESCAPE, HOME, END, DELETE, INSERT, PAGE_UP, PAGE_DOWN -> Key.valueOf(code.name());
+            case ENTER, TAB, ESCAPE, HOME, END, DELETE, INSERT, PAGE_UP, PAGE_DOWN,
+                    F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12,
+                    F13, F14, F15, F16, F17, F18, F19, F20, F21, F22, F23, F24 -> Key.valueOf(code.name());
             default -> null;
         };
         return key == null ? null : input.encodeKey(key.press(mods));
