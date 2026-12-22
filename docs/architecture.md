@@ -12,13 +12,15 @@ your code ──► ghostty-vt (facade, hand-written)  ──► ghostty-vt-ffm 
 | `ghostty-vt-ffm` | `…ffm.generated`: jextract output for **all** of `include/ghostty/vt.h` (209 functions). `…ffm`: `GhosttyLibrary` (loader + version check), `GhosttyPlatform`, `GhosttyInline` (inline helpers jextract can't bind). | nothing |
 | `ghostty-vt` | `GhosttyTerminal`, `RenderState`, `TerminalRow`/`CellView`/`TerminalCell`, `TerminalEffects`, `Scrollback`, `TerminalInput`, `KittyGraphics`. | `ghostty-vt-ffm` (`requires transitive`) |
 | `ghostty-vt-natives` | `ghostty-vt-natives/<classifier>/<lib>` + `.sha256` + build properties. | nothing |
-| `examples/*` | smoke, ansi-stream, raw-ffm, render-damage, kitty-images. Not published. | |
+| `ghostty-javafx` | Optional JavaFX view and keyboard adapter (`-Pjavafx`). | `ghostty-vt`, JavaFX graphics |
+| `examples/*` | smoke, ansi-stream, raw-ffm, render-damage, kitty-images, javafx-playback. Not published. | |
 
 ## Packages and modules
 
 | Package | JPMS module | Contents |
 |---|---|---|
 | `dk.xam.ghostty.vt` | `dk.xam.ghostty.vt` | facade |
+| `dk.xam.ghostty.javafx` | `dk.xam.ghostty.javafx` | optional frontend |
 | `dk.xam.ghostty.vt.ffm` | `dk.xam.ghostty.vt.ffm` | loader, platform mapping, inline helpers |
 | `dk.xam.ghostty.vt.ffm.generated` | `dk.xam.ghostty.vt.ffm` | jextract output (do not edit) |
 
@@ -38,6 +40,48 @@ Design rules followed:
 * **Escape hatch everywhere.** `withNativeHandle` on terminal and render state; the raw module is a
   normal public API.
 * **Accessors, not a god class**: `effects()`, `scrollback()`, `input()`, `graphics()`.
+
+## Who owns a terminal?
+
+`GhosttyTerminal` emulates a byte stream. It doesn't start a process, own a window or know
+which transport supplied the bytes. Keep JavaFX, PTYs, Valp and application frameworks out
+of `ghostty-vt`. A [TamboUI backend](tamboui.md), for example, would consume the facade.
+
+The host owns the transport and the model. A local shell, a zmx attachment and a Rex stream
+can use the same view. Detaching a client must not kill a durable session. Keep pty4j as a
+supported path for Windows ConPTY (including `cmd.exe`, PowerShell and `wsl.exe`) and Unix.
+A JVM running inside WSL uses a Linux PTY. Any faster Unix reader should be optional and
+measured against pty4j, not a prerequisite for running the emulator.
+
+`TerminalView` owns its canvas and `RenderState`. Closing the view releases those resources,
+not the model. A host can drop an off-screen view and attach a fresh one later. Use one
+active renderer per terminal for now. If a frontend needs data the public facade lacks,
+add it there rather than reading native handles or reflecting into private fields. The
+[benchmark](../benchmarks/README.md) probes a pinned third-party widget, not our view.
+JavaFX Prism acceleration isn't Ghostty's native GPU renderer; see [rendering](rendering.md).
+
+## Output must not wait for a frame
+
+The transport reader calls `write` as bytes arrive. Route protocol replies to the writer
+without blocking or re-entering the model in a native callback. Signal that the display
+needs refreshing. On a pulse the FX thread takes the latest render state and paints dirty
+rows. Coalesce paints, never bytes. `RenderState.update()` serializes with writes; the
+renderer can then traverse the snapshot while ingestion continues. Don't retain borrowed
+cells across updates. See [ownership](ownership.md).
+
+In the Valp pilot a queue of 32 roughly 1 KiB reads drained every 10 ms limited throughput
+to about 3 MiB/s. Moving parsing to the reader reduced median `vtebench` medium-cell write
+time from 330 to 13 ms at 80×24. An unbounded queue can hide the same bottleneck by growing
+memory. Measure PTY throughput, render submission, visible pulse intervals and retained
+resources separately. Record the workload, grid and before/after numbers with each change.
+
+## Native and Java releases
+
+Keep pinned native builds, checksums and binding regeneration separate from Java-only
+changes. The distribution goal is a clean JDK 25 and Maven build using verified native
+artifacts, without Zig or jextract. For now a checkout still needs a staged host library;
+see [native build](native-build.md). Verify the ABI on each platform, especially Windows
+LLP64, rather than assuming Unix bindings work everywhere.
 
 ## Hot path
 
