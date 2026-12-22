@@ -97,6 +97,21 @@ class TerminalTextTest {
     }
 
     @Test
+    void graphemeDefaultRespectsApplicationsAndSurvivesReset() {
+        t.setDefaultMode(TerminalMode.GRAPHEME_CLUSTER, true);
+        t.write("👩");
+        t.write("\u200d💻X");
+        assertEquals(3, t.cursorX());
+        assertEquals("👩‍💻X", row(0));
+        assertEquals("👩‍💻", rs.row(0).cell(0).text());
+        assertEquals("X", rs.row(0).cell(2).text());
+        t.write("\033[?2027l");
+        assertFalse(t.mode(TerminalMode.GRAPHEME_CLUSTER));
+        t.reset();
+        assertTrue(t.mode(TerminalMode.GRAPHEME_CLUSTER));
+    }
+
+    @Test
     void combiningMarksStayInOneCell() {
         t.write("e\u0301x");
         rs.update();

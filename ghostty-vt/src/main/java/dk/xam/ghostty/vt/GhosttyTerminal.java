@@ -351,6 +351,24 @@ public final class GhosttyTerminal implements AutoCloseable {
         GhosttyException.check(ghostty_terminal_set(handle, opt, v), "ghostty_terminal_set(" + name + ")");
     }
 
+    /**
+     * Set a mode now and on reset. Use before feeding output, for example to enable
+     * grapheme clustering by default. Applications can still change the current mode.
+     * Ghostty rejects modes that cannot safely be configured as reset defaults.
+     */
+    public void setDefaultMode(TerminalMode mode, boolean enabled) {
+        enterMutating("setDefaultMode");
+        try (var a = Arena.ofConfined()) {
+            var cfg = GhosttyTerminalModeConfig.allocate(a);
+            GhosttyTerminalModeConfig.mode(cfg, mode.packed());
+            GhosttyTerminalModeConfig.value(cfg, enabled);
+            GhosttyException.check(ghostty_terminal_set(handle, GHOSTTY_TERMINAL_OPT_MODE_DEFAULT(), cfg),
+                    "ghostty_terminal_set(MODE_DEFAULT)");
+        } finally {
+            exit();
+        }
+    }
+
     /** Current value of a terminal mode. */
     public boolean mode(TerminalMode mode) {
         enter();
