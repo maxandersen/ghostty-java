@@ -104,7 +104,7 @@ Details: [docs/ownership.md](docs/ownership.md).
 
 ## How the native binary is chosen
 
-1. `-Dghostty.vt.library=/path/to/libghostty-vt.{dylib,so}`
+1. `-Dghostty.vt.library=/path/to/libghostty-vt.{dylib,so}` or `-Dghostty.vt.library=C:\path\to\ghostty-vt.dll`
 2. `-Dghostty.vt.useSystemLibrary=true` → `java.library.path`, then the OS loader
 3. bundled `ghostty-vt-natives` jar for the detected classifier (SHA-256 checked, extracted to a
    temp dir or `-Dghostty.vt.extractDir`)
@@ -116,7 +116,7 @@ version, OS/arch and the native-access flag. Never downloads anything.
 |---|---|
 | osx-aarch64, osx-x86_64 | ✔ full suite in CI + locally (macOS 13.0+) |
 | linux-x86_64, linux-aarch64 | ✔ full suite in CI; smoke on Rocky Linux 8 (glibc ≥ 2.28) |
-| windows-x86_64 | not supported yet (LP64-only generated layouts) |
+| windows-x86_64 | ✔ Windows 11 with an x64 JDK (tested under x64 emulation on Arm) |
 
 See [docs/compatibility.md](docs/compatibility.md).
 

@@ -55,6 +55,16 @@ mvn verify
 * jextract: `25+2-4` from <https://jdk.java.net/jextract/> (verify the published `.sha256`). Put it
   in `.tools/jextract-25` or set `JEXTRACT`.
 
+## Windows x64
+
+After verifying the tarballs on Linux or macOS, run
+`TARGET_CLASSIFIER=windows-x86_64 scripts/build-native.sh`. Copy the complete
+`native-build/windows-x86_64/` directory (DLL, checksum and provenance) to the same
+location in a Windows checkout. Run `mvn verify` there with an x64 JDK 25. The
+natives module packages both the main jar and the `windows-x86_64` classifier.
+Windows can keep an extracted DLL locked until the JVM exits, so temporary copies may
+remain. Set `-Dghostty.vt.extractDir` to a private, persistent directory to reuse them.
+
 ## macOS notes
 
 Zig ad-hoc ("linker-signed") signs the dylib. A binary extracted from a jar is not quarantined, so
