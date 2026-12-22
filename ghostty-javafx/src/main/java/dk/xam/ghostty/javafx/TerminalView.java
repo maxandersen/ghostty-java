@@ -2,12 +2,17 @@ package dk.xam.ghostty.javafx;
 
 import dk.xam.ghostty.vt.CellStyle;
 import dk.xam.ghostty.vt.CellWidth;
+import dk.xam.ghostty.vt.Cursor;
+import dk.xam.ghostty.vt.CursorStyle;
 import dk.xam.ghostty.vt.GhosttyTerminal;
 import dk.xam.ghostty.vt.RenderColors;
 import dk.xam.ghostty.vt.RenderState;
 import dk.xam.ghostty.vt.TerminalRow;
+import dk.xam.ghostty.vt.TerminalColor;
 import dk.xam.ghostty.vt.Underline;
 import javafx.animation.AnimationTimer;
+import javafx.animation.KeyFrame;
+import javafx.animation.Timeline;
 import javafx.application.Platform;
 import javafx.geometry.VPos;
 import javafx.scene.input.Clipboard;
@@ -20,6 +25,9 @@ import javafx.scene.text.FontPosture;
 import javafx.scene.text.FontWeight;
 import javafx.scene.text.Text;
 
+import javafx.util.Duration;
+
+import java.util.BitSet;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -31,6 +39,13 @@ import java.util.function.Predicate;
 public final class TerminalView extends Group implements AutoCloseable {
     private final Canvas canvas = new Canvas();
     private final Rectangle cursor = new Rectangle();
+    private final Text cursorGlyph = new Text();
+    private final Rectangle glyphClip = new Rectangle();
+    private final BitSet blinkingRows = new BitSet();
+    private Timeline blink;
+    private boolean blinkOff;
+    private Cursor position;
+    private RenderColors colors;
     private final RenderState state;
     private final GhosttyTerminal terminal;
     private TerminalMouse mouse;
@@ -97,8 +112,14 @@ public final class TerminalView extends Group implements AutoCloseable {
     public TerminalView(GhosttyTerminal terminal, Font font) {
         this.terminal = terminal;
         canvas.getGraphicsContext2D().setTextBaseline(VPos.CENTER);
-        cursor.setHeight(2);
-        getChildren().addAll(canvas, cursor);
+        cursor.setStrokeType(javafx.scene.shape.StrokeType.INSIDE);
+        cursorGlyph.setTextOrigin(VPos.CENTER);
+        cursorGlyph.setClip(glyphClip);
+        cursorGlyph.setVisible(false);
+        getChildren().addAll(canvas, cursor, cursorGlyph);
+        focusedProperty().addListener(_ -> updateBlink());
+        sceneProperty().addListener(_ -> updateBlink());
+        visibleProperty().addListener(_ -> updateBlink());
         state = terminal.createRenderState();
         try {
             setFont(font);
@@ -171,32 +192,114 @@ public final class TerminalView extends Group implements AutoCloseable {
 
     private void paintFrame() {
         stopRetry();
-        var colors = state.colors();
+        var previous = colors;
+        colors = state.colors();
+        // OSC 10/11 can change the defaults without marking any rows dirty.
+        if (previous == null || previous.foreground() != colors.foreground()
+                || previous.background() != colors.background()) repaintAll = true;
+        var next = state.cursor();
+        boolean moved = !next.equals(position);
+        position = next;
         double w = width * state.columns(), h = height * state.rows();
-        if (repaintAll || canvas.getWidth() != w || canvas.getHeight() != h) {
-            repaintAll = false;
-            cursor.setWidth(width);
+        if (canvas.getWidth() != w || canvas.getHeight() != h) {
+            repaintAll = true;
             canvas.setWidth(w);
             canvas.setHeight(h);
             if (mouse != null) mouse.resize((int) w, (int) h, (int) width, (int) height);
+        }
+        if (repaintAll) {
+            repaintAll = false;
+            blinkingRows.clear();
             state.forEachRow(row -> paint(row, colors));
         } else {
             state.forEachDirtyRow(row -> paint(row, colors));
         }
-        // Keep the cursor out of the text layer: cursor-only moves need not dirty the old row.
-        var position = state.cursor();
-        cursor.setVisible(position.visible() && position.inViewport());
-        if (cursor.isVisible()) {
-            cursor.setFill(rgb(colors.cursor().orElse(colors.foreground())));
-            cursor.setX(position.x() * width);
-            cursor.setY((position.y() + 1) * height - cursor.getHeight());
-        }
         state.clean();
+        if (moved && blink != null) {
+            setBlinkOff(false);
+            blink.playFromStart();
+        }
+        updateBlink();
+    }
+
+    /** Last presented cursor, including its position when hidden. Null before the first frame. */
+    public Cursor cursor() { return position; }
+
+    boolean blinking() { return blink != null; }
+
+    private void updateBlink() {
+        if (position == null || terminal.isClosed()) {
+            stopBlink();
+            return;
+        }
+        boolean active = isFocused() && isVisible() && getScene() != null;
+        boolean needed = active && (!blinkingRows.isEmpty()
+                || position.visible() && position.inViewport() && position.blinking());
+        if (needed && blink == null) {
+            blink = new Timeline(new KeyFrame(Duration.millis(500), _ -> {
+                if (terminal.isClosed()) stopBlink();
+                else setBlinkOff(!blinkOff);
+            }));
+            blink.setCycleCount(Timeline.INDEFINITE);
+            blink.play();
+        } else if (!needed && blink != null) {
+            stopBlink();
+            setBlinkOff(false);
+        }
+        paintCursor();
+    }
+
+    private void stopBlink() {
+        if (blink != null) blink.stop();
+        blink = null;
+    }
+
+    private void setBlinkOff(boolean off) {
+        if (blinkOff == off) return;
+        blinkOff = off;
+        for (int i = blinkingRows.nextSetBit(0); i >= 0; i = blinkingRows.nextSetBit(i + 1))
+            paint(state.row(i), colors);
+        paintCursor();
+    }
+
+    private void paintCursor() {
+        cursorGlyph.setVisible(false);
+        cursor.setVisible(position.visible() && position.inViewport() && !(blinkOff && position.blinking()));
+        if (!cursor.isVisible()) return;
+        var style = getScene() != null && !isFocused() ? CursorStyle.BLOCK_HOLLOW : position.style();
+        boolean hollow = style == CursorStyle.BLOCK_HOLLOW;
+        var color = rgb(colors.cursor().orElse(colors.foreground()));
+        int col = position.x() - (position.wideTail() ? 1 : 0);
+        double x = col * width, y = position.y() * height;
+        var cell = state.row(position.y()).cell(col);
+        double span = cell.width() == CellWidth.WIDE ? width * 2 : width;
+        cursor.setFill(hollow ? Color.TRANSPARENT : color);
+        cursor.setStroke(hollow ? color : null);
+        cursor.setWidth(style == CursorStyle.BAR ? Math.min(2, width) : span);
+        cursor.setHeight(style == CursorStyle.UNDERLINE ? Math.min(2, height) : height);
+        cursor.setX(x);
+        cursor.setY(y + height - cursor.getHeight());
+        if (style == CursorStyle.BLOCK && !cell.text().isEmpty() && !cell.style().invisible()
+                && !(blinkOff && cell.style().blink())) {
+            cursorGlyph.setText(cell.text());
+            cursorGlyph.setFont(fonts[cell.style().flags() & (CellStyle.BOLD | CellStyle.ITALIC)]);
+            cursorGlyph.setFill(rgb(colors.background() == colors.cursor().orElse(colors.foreground())
+                    ? colors.foreground() : colors.background()));
+            cursorGlyph.setX(x);
+            cursorGlyph.setY(y + height / 2);
+            glyphClip.setX(x);
+            glyphClip.setY(y);
+            glyphClip.setWidth(span);
+            glyphClip.setHeight(height);
+            cursorGlyph.setVisible(true);
+        }
     }
 
     private void paint(TerminalRow row, RenderColors colors) {
         var g = canvas.getGraphicsContext2D();
-        double y = row.index() * height;
+        int index = row.index();
+        blinkingRows.clear(index);
+        double y = index * height;
         g.setFill(rgb(colors.background()));
         g.fillRect(0, y, canvas.getWidth(), height);
         row.forEachCell(cell -> {
@@ -222,6 +325,11 @@ public final class TerminalView extends Group implements AutoCloseable {
                 g.fillRect(x, y, size, height);
             }
             if ((flags & CellStyle.INVISIBLE) != 0) return;
+            if ((flags & CellStyle.BLINK) != 0) {
+                blinkingRows.set(index);
+                if (blinkOff) return;
+            }
+            if ((flags & CellStyle.FAINT) != 0) fg = (fg & bg) + (((fg ^ bg) & 0xfefefe) >> 1);
             if (cell.hasText()) {
                 var text = cell.text();
                 g.setFill(rgb(fg));
@@ -230,12 +338,37 @@ public final class TerminalView extends Group implements AutoCloseable {
                     g.fillText(text, x, y + height / 2, size);
                 }
             }
-            boolean underline = CellStyle.underline(flags) != Underline.NONE;
-            boolean strike = (flags & CellStyle.STRIKETHROUGH) != 0;
-            if (underline || strike) {
+            if ((flags & (CellStyle.STRIKETHROUGH | CellStyle.OVERLINE)) != 0) {
                 g.setFill(rgb(fg));
-                if (underline) g.fillRect(x, y + height - 2, size, 1);
-                if (strike) g.fillRect(x, y + Math.floor(height / 2), size, 1);
+                if ((flags & CellStyle.STRIKETHROUGH) != 0) g.fillRect(x, y + Math.floor(height / 2), size, 1);
+                if ((flags & CellStyle.OVERLINE) != 0) g.fillRect(x, y, size, 1);
+            }
+            var underline = CellStyle.underline(flags);
+            if (underline != Underline.NONE) {
+                int color = switch (cell.style().underlineColor()) {
+                    case TerminalColor.Default ignored -> fg;
+                    case TerminalColor.Palette p -> colors.paletteColor(p.index());
+                    case TerminalColor.Rgb c -> c.packed();
+                };
+                g.setFill(rgb(color));
+                double base = y + height - 2;
+                switch (underline) {
+                    case SINGLE -> g.fillRect(x, base, size, 1);
+                    case DOUBLE -> {
+                        g.fillRect(x, base, size, 1);
+                        if (height >= 4) g.fillRect(x, base - 2, size, 1);
+                    }
+                    case DOTTED, DASHED -> {
+                        int length = underline == Underline.DOTTED ? 1 : 4;
+                        for (double i = 0; i < size; i += length + 2)
+                            g.fillRect(x + i, base, Math.min(length, size - i), 1);
+                    }
+                    case CURLY -> {
+                        for (int i = 0; i < size; i++)
+                            g.fillRect(x + i, base - (Math.abs((int)(x + i) % 4 - 2) - 1), 1, 1);
+                    }
+                    case NONE -> {}
+                }
             }
         });
     }
@@ -261,6 +394,8 @@ public final class TerminalView extends Group implements AutoCloseable {
 
     @Override public void close() {
         stopRetry();
+        stopBlink();
+        position = null;
         if (mouse != null) mouse.reset();
         pasteTarget = null;
         pasteHandler = null;

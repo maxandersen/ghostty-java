@@ -145,9 +145,17 @@ view.finishOutput(); // at EOF, publish even an unterminated synchronized frame
 view.close();    // when removing the view; the caller still owns terminal
 ```
 
-The view paints text, basic SGR styles and an underline cursor. It follows the terminal's
-grid, not the window size. Use one active renderer per terminal. IME,
-images, blink, full style coverage and font fallback tuning are outside this baseline.
+The view follows the terminal grid, not the window size. Use one active renderer per
+terminal. The host owns focus: request focus on the view for cursor and text blink.
+An unfocused view in a scene shows a hollow cursor. `view.cursor()` exposes the last
+presented position even when hidden; check for null before the first frame and
+`inViewport()` when scrolled back.
+
+Configure defaults with `terminal.setDefaultColors(fg, bg)`, `setDefaultCursorColor(rgb)`
+and `setDefaultPalette(int[256])` (packed RGB). Applications can override these via OSC.
+`setDefaultCursor(CursorStyle.BAR, true)` configures what a DECSCUSR reset restores.
+Refresh after changing defaults. The view handles block, bar and underline cursors,
+faint and inverse text, strike, overline and five underline styles with SGR 58 color.
 
 ### Fonts and emoji
 

@@ -32,6 +32,110 @@ class TerminalViewTest {
         Platform.enterNestedEventLoop(pause);
     }
 
+    @Test void paletteOverridesAndDecorationsChangePixels() throws Exception {
+        var test = new FutureTask<Void>(() -> {
+            try (var t = GhosttyTerminal.create(12, 3)) {
+                t.setDefaultColors(0xffffff, 0);
+                t.write("\033[?25l\033[41m \033[0;7m \033[0;2;4m \033[0;4:2;58:2::0:255:0m \033[0;53;9m ");
+                try (var view = new TerminalView(t, Font.font("Monospaced", 16))) {
+                    int w = (int) view.cellWidth(), h = (int) view.cellHeight();
+                    var palette = new int[256];
+                    palette[1] = 0xff0000;
+                    t.setDefaultPalette(palette);
+                    view.refresh();
+                    assertEquals(0xffff0000, pixel(view));
+                    t.write("\033]4;1;#0000ff\007");
+                    view.refresh();
+                    var px = view.snapshot(null, null).getPixelReader();
+                    assertEquals(0xff0000ff, px.getArgb(1,1));
+                    assertEquals(0xffffffff, px.getArgb(w+1,1));
+                    assertEquals(0xff7f7f7f, px.getArgb(2*w+1,h-2));
+                    assertEquals(0xff00ff00, px.getArgb(3*w+1,h-2));
+                    assertEquals(0xff00ff00, px.getArgb(3*w+1,h-4));
+                    assertEquals(0xffffffff, px.getArgb(4*w+1,0));
+                    assertEquals(0xffffffff, px.getArgb(4*w+1,h/2));
+                    t.write("\033]10;#ff33cc\007\033]11;#112233\007");
+                    view.refresh();
+                    px = view.snapshot(null, null).getPixelReader();
+                    assertEquals(0xff112233, px.getArgb(1,h+1));
+                    assertEquals(0xffff33cc, px.getArgb(w+1,1));
+                }
+            }
+            return null;
+        });
+        Platform.runLater(test);
+        test.get(10, TimeUnit.SECONDS);
+    }
+
+    @Test void blinkOnlyRunsForFocusedVisibleContent() throws Exception {
+        var test = new FutureTask<Void>(() -> {
+            Platform.setImplicitExit(false);
+            var stage = new javafx.stage.Stage();
+            try (var t = GhosttyTerminal.create(8, 3);
+                 var view = new TerminalView(t, Font.font("Monospaced", 16))) {
+                t.setDefaultColors(0xffffff, 0);
+                t.write("\033[1 q");
+                view.refresh();
+                assertFalse(view.blinking());
+                stage.setScene(new javafx.scene.Scene(new javafx.scene.Group(view)));
+                stage.show();
+                stage.requestFocus();
+                view.requestFocus();
+                waitForTicks(80);
+                assertTrue(view.isFocused());
+                assertTrue(view.blinking());
+                t.write("\033[2 q");
+                view.refresh();
+                assertFalse(view.blinking());
+                t.write("\033[5;4m ");
+                view.refresh();
+                assertTrue(view.blinking());
+                waitForTicks(600);
+                assertEquals(0xff000000, view.snapshot(null, null).getPixelReader().getArgb(1, (int)view.cellHeight()-2));
+                stage.getScene().getRoot().requestFocus();
+                assertFalse(view.blinking());
+                assertEquals(0xffffffff, view.snapshot(null, null).getPixelReader().getArgb(1, (int)view.cellHeight()-2));
+                view.requestFocus();
+                assertTrue(view.blinking());
+                view.close();
+                assertFalse(view.blinking());
+            } finally {
+                stage.close();
+            }
+            return null;
+        });
+        Platform.runLater(test);
+        test.get(10, TimeUnit.SECONDS);
+    }
+
+    @Test void cursorOnlyMovementAndStyleChangesRepaintWithoutNewText() throws Exception {
+        var test = new FutureTask<Void>(() -> {
+            try (var t = GhosttyTerminal.create(8, 3)) {
+                t.setDefaultColors(0xffffff, 0);
+                t.setDefaultCursorColor(0x00ff00);
+                t.write("\033[2 q");
+                try (var view = new TerminalView(t, Font.font("Monospaced", 16))) {
+                    int w = (int) view.cellWidth(), h = (int) view.cellHeight();
+                    assertEquals(0xff00ff00, view.snapshot(null, null).getPixelReader().getArgb(w/2, h/2));
+                    t.write("\033[2;3H\033[6 q");
+                    view.refresh();
+                    var px = view.snapshot(null, null).getPixelReader();
+                    assertEquals(0xff000000, px.getArgb(w/2, h/2));
+                    assertEquals(0xff00ff00, px.getArgb(2*w, h+1));
+                    assertEquals(0xff000000, px.getArgb(2*w+w/2, h+1));
+                    t.write("\033[?25l\033[2;5H");
+                    view.refresh();
+                    assertFalse(view.cursor().visible());
+                    assertEquals(4, view.cursor().x());
+                    assertEquals(1, view.cursor().y());
+                }
+            }
+            return null;
+        });
+        Platform.runLater(test);
+        test.get(10, TimeUnit.SECONDS);
+    }
+
     @Test void pasteResolvesFormatsBeforeAsyncCompletionAndStaysWithItsTarget() throws Exception {
         var test = new FutureTask<Void>(() -> {
             try (var t = GhosttyTerminal.create(8, 3);
@@ -174,7 +278,7 @@ class TerminalViewTest {
         var test = new FutureTask<Void>(() -> {
             try (var t = GhosttyTerminal.create(8, 3);
                  var view = new TerminalView(t, Font.font("Monospaced", 16))) {
-                t.write("\033[48;2;255;0;0m \r\033[?20");
+                t.write("\033[?25l\033[48;2;255;0;0m \r\033[?20");
                 view.refresh();
                 assertEquals(0xffff0000, pixel(view));
                 t.write("26h\033[48;2;0;255;0m \r");
@@ -196,7 +300,7 @@ class TerminalViewTest {
     @Test void silentHoldTimesOutAndEofFlushesTheNextHoldImmediately() throws Exception {
         var test = new FutureTask<Void>(() -> {
             try (var t = GhosttyTerminal.create(8, 3)) {
-                t.write("\033[?2026h\033[48;2;255;0;0m \r");
+                t.write("\033[?25l\033[?2026h\033[48;2;255;0;0m \r");
                 try (var view = new TerminalView(t, Font.font("Monospaced", 16))) {
                     view.mouse();
                     assertNotEquals(0xffff0000, pixel(view));
@@ -286,7 +390,7 @@ class TerminalViewTest {
                     for (int x = 0; x < w; x++) for (int y = h; y < 2 * h; y++)
                         ink |= before.getPixelReader().getArgb(x, y) != 0xff101010;
                     assertTrue(ink, "expected painted text");
-                    terminal.write("\033[2;1H\033[2K");
+                    terminal.write("\033[?25l\033[2;1H\033[2K");
                     view.refresh();
                     var after = view.snapshot(null, null).getPixelReader();
                     assertEquals(0xffc81e14, after.getArgb(1, 1));
