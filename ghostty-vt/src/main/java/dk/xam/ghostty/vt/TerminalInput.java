@@ -210,6 +210,8 @@ public final class TerminalInput {
      * Sets the surface geometry used to convert pixel positions to cells. Call on resize.
      */
     public void setMouseGeometry(int screenWidthPx, int screenHeightPx, int cellWidthPx, int cellHeightPx) {
+        if (screenWidthPx <= 0 || screenHeightPx <= 0 || cellWidthPx <= 0 || cellHeightPx <= 0)
+            throw new IllegalArgumentException("mouse geometry must be positive");
         t.enter();
         try (Arena a = Arena.ofConfined()) {
             checkOpen();

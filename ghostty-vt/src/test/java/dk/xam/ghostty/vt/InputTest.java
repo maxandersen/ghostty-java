@@ -59,6 +59,27 @@ class InputTest {
     }
 
     @Test
+    void dragTrackingDistinguishesHeldButtonFromHover() {
+        try (var t = GhosttyTerminal.create(80, 24)) {
+            var in = t.input();
+            assertThrows(IllegalArgumentException.class, () -> in.setMouseGeometry(800, 480, 0, 20));
+            in.setMouseGeometry(800, 480, 10, 20);
+            t.write("\033[?1002h\033[?1006h");
+            var hover = new MouseEvent(MouseAction.MOTION, 0, 0, 35, 25);
+            assertEquals("", s(in.encodeMouse(hover)));
+            assertEquals("\033[<0;2;2M", s(in.encodeMouse(new MouseEvent(MouseAction.PRESS, 1, 0, 15, 25))));
+            assertEquals("\033[<32;3;2M", s(in.encodeMouse(new MouseEvent(MouseAction.MOTION, 1, 0, 25, 25))));
+            assertEquals("\033[<0;3;2m", s(in.encodeMouse(new MouseEvent(MouseAction.RELEASE, 1, 0, 25, 25))));
+            assertEquals("", s(in.encodeMouse(hover)));
+            t.write("\033[?1003h");
+            assertEquals("\033[<35;4;2M", s(in.encodeMouse(hover)));
+            t.write("\033[?1016h");
+            assertEquals("\033[<35;35;25M", s(in.encodeMouse(hover)));
+            assertEquals("\033[<35;36;25M", s(in.encodeMouse(new MouseEvent(MouseAction.MOTION, 0, 0, 36, 25))));
+        }
+    }
+
+    @Test
     void mouseNeedsTrackingMode() {
         try (GhosttyTerminal t = GhosttyTerminal.create(80, 24)) {
             TerminalInput in = t.input();
