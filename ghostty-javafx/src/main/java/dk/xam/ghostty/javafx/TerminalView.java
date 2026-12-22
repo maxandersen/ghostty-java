@@ -7,6 +7,7 @@ import dk.xam.ghostty.vt.RenderColors;
 import dk.xam.ghostty.vt.RenderState;
 import dk.xam.ghostty.vt.TerminalRow;
 import dk.xam.ghostty.vt.Underline;
+import javafx.animation.AnimationTimer;
 import javafx.geometry.VPos;
 import javafx.scene.Group;
 import javafx.scene.canvas.Canvas;
@@ -27,6 +28,7 @@ public final class TerminalView extends Group implements AutoCloseable {
     private final RenderState state;
     private final GhosttyTerminal terminal;
     private TerminalMouse mouse;
+    private AnimationTimer retry;
     private final Font[] fonts = new Font[4];
     private final double width, height;
 
@@ -65,8 +67,42 @@ public final class TerminalView extends Group implements AutoCloseable {
         return mouse;
     }
 
+    /** Coalesce synchronized writes and retry even if a stalled application goes silent. */
     public void refresh() {
+        if (state.updateIfReady()) {
+            paintFrame();
+        } else if (retry == null) {
+            // A view first attached mid-hold still needs a grid for layout and input.
+            if (canvas.getWidth() == 0) {
+                canvas.setWidth(terminal.columns() * width);
+                canvas.setHeight(terminal.rows() * height);
+                cursor.setVisible(false);
+            }
+            retry = new AnimationTimer() {
+                @Override public void handle(long now) {
+                    if (terminal.isClosed()) stopRetry();
+                    else refresh();
+                }
+            };
+            retry.start();
+        }
+    }
+
+    /** Publish the final frame at EOF, even if the application exited mid-hold. */
+    public void finishOutput() {
         state.update();
+        paintFrame();
+    }
+
+    private void stopRetry() {
+        if (retry != null) {
+            retry.stop();
+            retry = null;
+        }
+    }
+
+    private void paintFrame() {
+        stopRetry();
         var colors = state.colors();
         double w = width * state.columns(), h = height * state.rows();
         if (canvas.getWidth() != w || canvas.getHeight() != h) {
@@ -141,6 +177,7 @@ public final class TerminalView extends Group implements AutoCloseable {
     }
 
     @Override public void close() {
+        stopRetry();
         if (mouse != null) mouse.reset();
         state.close();
         canvas.setWidth(0);

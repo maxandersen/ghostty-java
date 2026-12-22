@@ -41,7 +41,7 @@ public final class Playback {
             } else {
                 terminal.write(Files.readAllBytes(Path.of(input.getFirst())));
             }
-            view.refresh();
+            view.finishOutput();
             if (png) {
                 try {
                     var image = view.snapshot(null, null);

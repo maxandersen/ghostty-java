@@ -20,10 +20,63 @@ class TerminalViewTest {
     @AfterAll static void stop() { Platform.exit(); }
 
     private static void waitForTicks() {
-        var pause = new PauseTransition(Duration.millis(300));
+        waitForTicks(300);
+    }
+
+    private static void waitForTicks(int millis) {
+        var pause = new PauseTransition(Duration.millis(millis));
         pause.setOnFinished(_ -> Platform.exitNestedEventLoop(pause, null));
         pause.play();
         Platform.enterNestedEventLoop(pause);
+    }
+
+    @Test void synchronizedOutputNeverPaintsIntermediateCells() throws Exception {
+        var test = new FutureTask<Void>(() -> {
+            try (var t = GhosttyTerminal.create(8, 3);
+                 var view = new TerminalView(t, Font.font("Monospaced", 16))) {
+                t.write("\033[48;2;255;0;0m \r\033[?20");
+                view.refresh();
+                assertEquals(0xffff0000, pixel(view));
+                t.write("26h\033[48;2;0;255;0m \r");
+                view.refresh();
+                assertEquals(0xffff0000, pixel(view), "intermediate green frame leaked");
+                t.write("\033[?2026l\033[?2026h\033[48;2;0;0;255m \r\033[?202");
+                view.refresh();
+                assertEquals(0xffff0000, pixel(view));
+                t.write("6l");
+                view.refresh();
+                assertEquals(0xff0000ff, pixel(view));
+            }
+            return null;
+        });
+        Platform.runLater(test);
+        test.get(10, TimeUnit.SECONDS);
+    }
+
+    @Test void silentHoldTimesOutAndEofFlushesTheNextHoldImmediately() throws Exception {
+        var test = new FutureTask<Void>(() -> {
+            try (var t = GhosttyTerminal.create(8, 3)) {
+                t.write("\033[?2026h\033[48;2;255;0;0m \r");
+                try (var view = new TerminalView(t, Font.font("Monospaced", 16))) {
+                    view.mouse();
+                    assertNotEquals(0xffff0000, pixel(view));
+                    waitForTicks(1250);
+                    assertEquals(0xffff0000, pixel(view));
+                    t.write("\033[?2026l\033[?2026h\033[48;2;0;255;0m \r");
+                    view.refresh();
+                    assertEquals(0xffff0000, pixel(view));
+                    view.finishOutput();
+                    assertEquals(0xff00ff00, pixel(view));
+                }
+            }
+            return null;
+        });
+        Platform.runLater(test);
+        test.get(10, TimeUnit.SECONDS);
+    }
+
+    private static int pixel(TerminalView view) {
+        return view.snapshot(null, null).getPixelReader().getArgb(1, 1);
     }
 
     @Test void heldDragScrollsAndExtendsUntilReleaseOrReentry() throws Exception {

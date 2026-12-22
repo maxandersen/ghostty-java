@@ -7,7 +7,7 @@
 | native library | `GhosttyLibrary.load()` | never (JVM lifetime, global arena) | |
 | `GhosttyTerminal` | `GhosttyTerminal.create` | `close()` (Cleaner is a logged fallback only) | |
 | upcall stubs (callbacks) | `effects().onX(...)` | terminal `close()`, **after** `ghostty_terminal_free` | stubs live in the terminal's shared arena; one per callback kind, reused when you swap the Java handler |
-| `RenderState` (+ its row iterator, row cells, scratch) | `createRenderState()` | `close()`, or terminal `close()` | independent native object; only `update()` reads the terminal |
+| `RenderState` (+ its row iterator, row cells, scratch) | `createRenderState()` | `close()`, or terminal `close()` | independent native object; `update()` and `updateIfReady()` read the terminal |
 | key/mouse encoders & events | first `input()` call | terminal `close()` | |
 | image iterator | each `forEachImage` call | end of that call | |
 | Kitty storage / image handles | looked up per call | — (borrowed) | valid until the next mutating terminal call; never exposed |

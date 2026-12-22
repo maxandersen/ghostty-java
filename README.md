@@ -141,6 +141,7 @@ In a JavaFX app, supply your own terminal and refresh after each batch of output
 var view = new TerminalView(terminal, Font.font("Monospaced", 16));
 terminal.write(bytes);
 view.refresh();  // FX thread; uses dirty rows after the initial paint
+view.finishOutput(); // at EOF, publish even an unterminated synchronized frame
 view.close();    // when removing the view; the caller still owns terminal
 ```
 

@@ -70,6 +70,18 @@ rows. Coalesce paints, never bytes. `RenderState.update()` serializes with write
 renderer can then traverse the snapshot while ingestion continues. Don't retain borrowed
 cells across updates. See [ownership](ownership.md).
 
+For synchronized output (DEC 2026), use `RenderState.updateIfReady()` for presentation.
+It checks the hold under the same terminal lock as capture. A false result leaves
+the previous snapshot and dirty state alone. The native callback only records when
+a hold begins or ends: never draw, queue a frame or pause the reader there. A burst
+of complete updates can therefore cost a single paint. The view publishes the latest
+state it can capture outside a hold, not every intermediate completed frame.
+
+`TerminalView.refresh()` retries deferred captures on FX pulses. After one second
+a missing release no longer blocks presentation. Resize and reset end the hold.
+At EOF call `view.finishOutput()` (or unconditional `RenderState.update()` for
+a custom renderer). Neither timeout nor EOF injects bytes into the input stream.
+
 In the Valp pilot a queue of 32 roughly 1 KiB reads drained every 10 ms limited throughput
 to about 3 MiB/s. Moving parsing to the reader reduced median `vtebench` medium-cell write
 time from 330 to 13 ms at 80×24. An unbounded queue can hide the same bottleneck by growing
