@@ -90,7 +90,12 @@ jobs:
         with:
           name: natives-${{ matrix.windows }}
           path: native-build/${{ matrix.windows }}/
-      - name: Verify LLP64 layouts and run core tests
+      - name: Verify LLP64 layouts, core and JavaFX on Windows x64
+        if: matrix.arch == 'x64'
+        run: mvn -B -Pjavafx verify
+      # JavaFX 27 has no win-aarch64 graphics artifact on Maven Central.
+      - name: Verify LLP64 layouts and core on Windows ARM64
+        if: matrix.arch == 'aarch64'
         run: mvn -B verify
       - name: Smoke test with only the Windows classifier on the native classpath
         shell: pwsh
