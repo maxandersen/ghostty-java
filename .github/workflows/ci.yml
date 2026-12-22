@@ -15,9 +15,8 @@ jobs:
         include:
           - { os: macos-15,         classifier: osx-aarch64 }   # verified locally (Apple M4)
           - { os: macos-15-intel,   classifier: osx-x86_64 }    # verified locally under Rosetta 2
-          - { os: ubuntu-24.04,     classifier: linux-x86_64 }  # cross-build verified; runtime unverified
-          - { os: ubuntu-24.04-arm, classifier: linux-aarch64 } # cross-build verified; runtime unverified
-          # windows-x86_64 is excluded: the generated bindings are LP64-only (see docs/compatibility.md).
+          - { os: ubuntu-24.04,     classifier: linux-x86_64, windows: windows-x86_64 }
+          - { os: ubuntu-24.04-arm, classifier: linux-aarch64, windows: windows-aarch64 }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -60,6 +59,44 @@ jobs:
         with:
           name: natives-${{ matrix.classifier }}
           path: native-build/${{ matrix.classifier }}/
+
+      - name: Cross-build the Windows DLL from the same verified sources
+        if: matrix.windows
+        run: TARGET_CLASSIFIER=${{ matrix.windows }} scripts/build-native.sh
+      - uses: actions/upload-artifact@v7
+        if: matrix.windows
+        with:
+          name: natives-${{ matrix.windows }}
+          path: native-build/${{ matrix.windows }}/
+          if-no-files-found: error
+
+  windows:
+    needs: native-and-test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-2025,   windows: windows-x86_64,  distribution: temurin,   arch: x64 }
+          - { os: windows-11-arm, windows: windows-aarch64, distribution: microsoft, arch: aarch64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: ${{ matrix.distribution }}
+          java-version: '25'
+          architecture: ${{ matrix.arch }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: natives-${{ matrix.windows }}
+          path: native-build/${{ matrix.windows }}/
+      - name: Verify LLP64 layouts and run core tests
+        run: mvn -B verify
+      - name: Smoke test with only the Windows classifier on the native classpath
+        shell: pwsh
+        run: |
+          $dllJar = (Get-Item ghostty-vt-natives/target/*-${{ matrix.windows }}.jar).FullName
+          java --enable-native-access=ALL-UNNAMED -cp "examples/smoke/target/*;ghostty-vt/target/*;ghostty-vt-ffm/target/*;$dllJar" examples.Smoke
 
   bindings-up-to-date:
     # macOS is the canonical generation platform (exact diff). Linux checks LP64 equivalence:

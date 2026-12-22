@@ -11,6 +11,6 @@
  *
  * <p>These bindings are intentionally unsafe: they mirror the C API one-to-one, perform
  * no lifetime checks and report errors as raw {@code GhosttyResult} ints. Layouts are
- * generated for LP64 targets (macOS/Linux, 64-bit); see docs/compatibility.md.
+ * shared across macOS/Linux LP64 and Windows x64/Arm64 LLP64 (C_LONG denotes size_t); see docs/compatibility.md.
  */
 package dk.xam.ghostty.vt.ffm.generated;

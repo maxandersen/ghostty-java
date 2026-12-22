@@ -25,7 +25,7 @@ Date: 2026-11-12 · Version 0.1.0-SNAPSHOT · Primary platform: macOS 26.0.1 / A
 | M1 minimal end-to-end library | **Done** (exit criteria met on osx-aarch64) |
 | M2 host integration & rendering | **Done for the wrapped subset**; remaining callbacks are raw-only |
 | M3 Kitty graphics & animation | **Done** (no-UI fixture tests; PNG needs a host decoder — raw API) |
-| M4 portable release | **Partial**: 4 of 5 platforms verified in CI (https://github.com/maxandersen/ghostty-java/actions/runs/43278548345); Windows and Central release outstanding |
+| M4 portable release | **Partial**: 4 of 6 platforms verified in CI (https://github.com/maxandersen/ghostty-java/actions/runs/43278548345); Windows verified locally, Windows CI and Central release pending |
 
 ### Implemented (with tests)
 
@@ -35,8 +35,8 @@ Date: 2026-11-12 · Version 0.1.0-SNAPSHOT · Primary platform: macOS 26.0.1 / A
   release `SHA256SUMS` and minisign signatures; refuses tampered files; git fallback mode),
   `build-native.sh` (offline `--system` build with an empty Zig cache, host + cross, reproducible
   via `-Dstrip=true`, `-Dcpu=baseline`, writes `.sha256` + provenance properties),
-  `generate-bindings.sh` (deterministic; filters to `include/ghostty/**`; single post-processing
-  step), `check-abi.sh` (regen+diff and declared⊆exported).
+  `generate-bindings.sh` (deterministic; filters to `include/ghostty/**`; sets symbol lookup and
+  the pointer-width layout), `check-abi.sh` (regen+diff and declared⊆exported).
 * **Raw FFM module**: complete generated bindings for `vt.h` + all nested headers (209/209
   functions, all structs, unions, callbacks, constants). `GhosttyLibrary` loader: explicit path →
   opt-in system library → bundled jar (SHA-256 verified), version/ABI check before use,
@@ -59,7 +59,7 @@ Date: 2026-11-12 · Version 0.1.0-SNAPSHOT · Primary platform: macOS 26.0.1 / A
 
 | Class | # | Covers |
 |---|---|---|
-| `RawBindingsTest` (ffm) | 6 | direct generated calls, by-value struct arg, raw error codes, version constants, type manifest |
+| `RawBindingsTest` (ffm) | 6 | direct generated calls, by-value struct arg, raw error codes, version constants, 68 layouts vs native manifest |
 | `LoaderTest` (ffm) | 8 | fresh-JVM: bundled, explicit path, missing file, non-library, extract dir reuse, **ABI mismatch with a compiled fake 2.0.0 library**, platform mapping, inline helpers |
 | `TerminalTextTest` | 17 | ASCII, Example A, every-boundary split of CSI/OSC, byte-by-byte, split UTF-8, combining marks, wide + spacer tail/head, wrapping, row ids across scroll, hyperlinks, title/pwd, alt screen, segment writes, >64 KiB writes |
 | `StylingTest` | 9 | ANSI 16, 256 (resolved via palette), truecolor fg/bg, SGR attrs, 5 underline styles + color, reset, primitive accessors, colors/palette, reverse video |
@@ -87,7 +87,7 @@ mvn -B clean install           → ffm: Tests run: 14, Failures: 0 · facade: Te
 JAVA_HOME=<Temurin 25.0.5 x64> mvn -pl ghostty-vt-ffm,ghostty-vt test
                                → platform osx-x86_64 (Rosetta 2): 14 + 58 tests, BUILD SUCCESS
 mvn -q -pl examples/<x> exec:exec   → smoke: "SMOKE OK"; ansi-stream and raw-ffm print identical screens
-mvn dependency:tree (ghostty-vt, ghostty-vt-ffm) → compile deps: only ghostty-vt-ffm; test: junit, natives
+mvn dependency:tree (ghostty-vt, ghostty-vt-ffm) → compile deps: only ghostty-vt-ffm; test: junit, natives, Gson (manifest check)
 ```
 
 ### Performance observation (not an SLA)
@@ -162,7 +162,7 @@ The first CI runs found three real problems, all fixed:
 
 | Item | Blocker / reason |
 |---|---|
-| Windows x86_64 | Generated layouts are LP64; Windows (LLP64) needs its own jextract run and per-platform binding selection. DLL cross-builds fine. |
+| Windows CI | Windows 11 on Arm: both native Arm64 and emulated x64 passed 71 tests + classifier smoke (Unix fake-library test skipped). Hosted jobs added, not yet run. |
 | Maven Central release | groupId `dk.xam.ghostty` chosen; the `dk.xam` namespace must be verified on Central (DNS TXT on xam.dk); signing/staging setup not done (`-Prelease` only attaches sources + javadoc). |
 | License review for redistributed binaries | Statically linked third-party code (simdutf, wuffs, highway, …) fetched by the Zig build needs a NOTICE review before publishing `ghostty-vt-natives`. |
 | macOS notarization | Binaries are ad-hoc linker-signed only. |

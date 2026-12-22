@@ -8,9 +8,10 @@
 | osx-x86_64 | ✔ | ✔ 72 tests + smoke | macOS 13.0+ | local Rosetta 2 (Temurin 25.0.5 x64) and GitHub `macos-15-intel` |
 | linux-x86_64 | ✔ | ✔ 72 tests + smoke | glibc ≥ 2.28 (needs ≤ 2.27 symbols) | GitHub `ubuntu-24.04` + smoke in `rockylinux:8` container |
 | linux-aarch64 | ✔ | ✔ 72 tests + smoke | glibc ≥ 2.28 | GitHub `ubuntu-24.04-arm` + smoke in `rockylinux:8` container |
-| windows-x86_64 | ✔ cross-compiled DLL | ✘ **unsupported** | — | generated layouts are LP64 (see below) |
+| windows-x86_64 | ✔ cross-compiled DLL | ✔ 71 tests + classifier smoke | x64 JDK | Windows 11 Arm, emulated OpenJDK 25.0.2 x64; Unix fake-library test skipped |
+| windows-aarch64 | ✔ cross-compiled DLL | ✔ 71 tests + classifier smoke | Arm64 JDK | Windows 11 Arm, native Microsoft OpenJDK 25.0.5.1; Unix fake-library test skipped |
 
-CI run with all of the above: https://github.com/maxandersen/ghostty-java/actions/runs/43278548345
+CI run for the four Unix classifiers: https://github.com/maxandersen/ghostty-java/actions/runs/43278548345
 
 Reproducibility: Linux binaries are byte-identical whether built natively on the CI runners or
 cross-compiled on macOS (linux-x86_64 `4459d3cc…`, linux-aarch64 `073bc49a…`). macOS binaries
@@ -22,15 +23,20 @@ builds: without it, a build on Ubuntu 24.04 linked against the runner's glibc an
 GLIBC_2.36 (would not load on RHEL 9 / Ubuntu 22.04). ELF exports are versioned
 (`ghostty_*@@GHOSTTY_VT_1.0`).
 
-## Why Windows is excluded
+## Sharing bindings across LP64 and LLP64
 
-jextract emits target-specific layouts. The committed bindings were generated on macOS (LP64:
-`long` = 64-bit, `size_t` ↦ `C_LONG`). On Windows (LLP64) `C_LONG` is 32-bit, so every `size_t`
-parameter/field would be mis-sized. Supporting Windows needs a second generation run on Windows
-and a platform-selecting facade (or a multi-release style split). Linux/macOS 64-bit share LP64,
-which is why one generation serves them. (jextract on Linux spells `uint64_t` as `C_LONG`
-instead of macOS's `C_LONG_LONG`; both are 64-bit, and CI checks that this is the only
-difference.)
+Windows on x64 and Arm64 has 32-bit C `long` but 64-bit pointers and `size_t`. The pinned API uses
+`size_t`, `intptr_t`, `uintptr_t` and fixed-width integers, not plain C `long`.
+The generator keeps jextract's raw `C_LONG` alias for compatibility but resolves it
+through the running JVM's canonical `size_t` layout. Do not use this alias for an
+unrelated Windows C `long`. A header introducing `long` stops regeneration for ABI review.
+
+The JVM's native linker handles the calling convention. Tests compare all 68 structs and
+unions (size, alignment, field offsets and sizes) with the loaded library's
+`ghostty_type_json()` manifest. Each Windows job runs the core tests and loads its
+classifier jar separately. Choose the DLL for the JVM, not the host CPU. On Windows 11
+Arm the same combined jar selects `windows-aarch64` for the native JVM and
+`windows-x86_64` for an emulated x64 JVM.
 
 ## Java
 

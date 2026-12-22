@@ -34,8 +34,8 @@ Design rules followed:
 * **No parallel ABI.** The only hand-written native declarations are two bootstrap downcalls in
   `GhosttyLibrary` (`ghostty_build_info`, `ghostty_version`) needed to verify the library before the
   generated classes initialize; a test asserts their key values equal the generated constants.
-  Generated code is post-processed in exactly one way: its `SYMBOL_LOOKUP` comes from
-  `GhosttyLibrary.symbolLookup()`. No C shim.
+  Generation routes symbol lookup through `GhosttyLibrary.symbolLookup()` and selects
+  the JVM's `size_t` layout for the [shared 64-bit bindings](compatibility.md). No C shim.
 * **No Java screen model.** Rows/cells are read on demand from the native render state.
 * **Escape hatch everywhere.** `withNativeHandle` on terminal and render state; the raw module is a
   normal public API.

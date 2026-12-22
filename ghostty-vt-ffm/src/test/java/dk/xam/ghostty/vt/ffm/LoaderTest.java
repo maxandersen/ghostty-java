@@ -53,11 +53,12 @@ class LoaderTest {
     }
 
     @Test
-    void missingExplicitPathGivesDiagnostics() throws Exception {
-        Result r = probe("-D" + GhosttyLibrary.LIBRARY_PATH_PROPERTY + "=/nonexistent/libghostty-vt.dylib");
+    void missingExplicitPathGivesDiagnostics(@TempDir Path dir) throws Exception {
+        Path missing = dir.resolve(GhosttyPlatform.current().libraryFileName());
+        Result r = probe("-D" + GhosttyLibrary.LIBRARY_PATH_PROPERTY + "=" + missing);
         assertEquals(3, r.exit(), r.out());
         assertTrue(r.out().contains("points to a missing file"), r.out());
-        assertTrue(r.out().contains("/nonexistent/libghostty-vt.dylib"), r.out());
+        assertTrue(r.out().contains(missing.toString()), r.out());
         assertTrue(r.out().contains("expected version:"), r.out());
         assertTrue(r.out().contains("os/arch:"), r.out());
     }
@@ -113,7 +114,10 @@ class LoaderTest {
         assertEquals("linux-x86_64", GhosttyPlatform.of("Linux", "amd64").classifier());
         assertEquals("windows-x86_64", GhosttyPlatform.of("Windows 11", "amd64").classifier());
         assertEquals("ghostty-vt.dll", GhosttyPlatform.of("Windows 11", "amd64").libraryFileName());
-        assertFalse(GhosttyPlatform.of("Windows 11", "amd64").bindingsLayoutCompatible());
+        assertTrue(GhosttyPlatform.of("Windows 11", "amd64").bindingsLayoutCompatible());
+        assertEquals("windows-aarch64", GhosttyPlatform.of("Windows 11", "arm64").classifier());
+        assertTrue(GhosttyPlatform.of("Windows 11", "aarch64").bindingsLayoutCompatible());
+        assertFalse(GhosttyPlatform.of("Windows 11", "x86").bindingsLayoutCompatible());
         assertTrue(GhosttyPlatform.of("Linux", "aarch64").bindingsLayoutCompatible());
     }
 

@@ -318,7 +318,7 @@ public final class GhosttyLibrary {
         sb.append("\n  os/arch:          ").append(System.getProperty("os.name")).append(' ')
                 .append(System.getProperty("os.arch")).append(" -> ").append(p.classifier());
         if (!p.bindingsLayoutCompatible()) {
-            sb.append(" (WARNING: generated layouts are LP64-only; this platform is unverified)");
+            sb.append(" (WARNING: unsupported platform for generated layouts)");
         }
         sb.append("\n  java:             ").append(System.getProperty("java.version"));
         sb.append("\n  native access:    ").append(nativeAccessEnabled() ? "enabled" : "NOT enabled; run with --enable-native-access="
