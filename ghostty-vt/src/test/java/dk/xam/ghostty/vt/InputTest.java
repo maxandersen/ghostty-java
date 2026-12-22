@@ -34,6 +34,31 @@ class InputTest {
     }
 
     @Test
+    void layoutModifiersApplyOnlyToTheCurrentKey() {
+        try (var t = GhosttyTerminal.create(80, 24)) {
+            var in = t.input();
+            int altGr = TerminalInput.CTRL | TerminalInput.ALT;
+            var key = KeyEvent.press(GHOSTTY_KEY_C(), altGr, "©", 'c');
+            t.write("\033[>1u");
+            assertEquals("©", s(in.encodeKey(key, altGr)));
+            assertEquals("\033[99;7u", s(in.encodeKey(key)));
+        }
+    }
+
+    @Test
+    void optionAsAltPrefixesTextOnlyInLegacyMode() {
+        try (var t = GhosttyTerminal.create(80, 24)) {
+            var in = t.input();
+            var key = KeyEvent.press(GHOSTTY_KEY_C(), TerminalInput.ALT, "c", 'c');
+            assertEquals("\033c", s(in.encodeKey(key)));
+            var layout = KeyEvent.press(GHOSTTY_KEY_C(), TerminalInput.ALT, "ç", 'c');
+            assertEquals("ç", s(in.encodeKey(layout, TerminalInput.ALT)));
+            t.write("\033[>1u");
+            assertEquals("\033[99;3u", s(in.encodeKey(key)));
+        }
+    }
+
+    @Test
     void mouseNeedsTrackingMode() {
         try (GhosttyTerminal t = GhosttyTerminal.create(80, 24)) {
             TerminalInput in = t.input();

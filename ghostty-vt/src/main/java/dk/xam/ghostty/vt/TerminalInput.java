@@ -138,13 +138,25 @@ public final class TerminalInput {
 
     /** Encodes a key event for the current terminal modes. */
     public byte[] encodeKey(KeyEvent e) {
+        return encodeKey(e, 0);
+    }
+
+    /** Encode a key with the modifiers consumed by its layout, e.g. Shift for uppercase text. */
+    public byte[] encodeKey(KeyEvent e, int consumedMods) {
         t.enter();
         try (Arena a = Arena.ofConfined()) {
             checkOpen();
             GhosttyException.check(ghostty_key_encoder_set_from_terminal(keyEncoder, t.handle()), "ghostty_key_encoder_set_from_terminal");
+            // Syncing terminal modes also resets the macOS Option policy. ALT here means
+            // terminal Alt unless the host says the layout consumed it to produce text.
+            if ((e.mods() & ALT) != 0 && (consumedMods & ALT) == 0) {
+                GhosttyException.check(ghostty_key_encoder_set(keyEncoder, GHOSTTY_KEY_ENCODER_OPT_MACOS_OPTION_AS_ALT(),
+                        a.allocateFrom(JAVA_INT, GHOSTTY_OPTION_AS_ALT_TRUE())), "ghostty_key_encoder_set(MACOS_OPTION_AS_ALT)");
+            }
             GhosttyException.check(ghostty_key_event_set_key(keyEvent, e.key()), "ghostty_key_event_set_key");
             GhosttyException.check(ghostty_key_event_set_action(keyEvent, e.action().ordinal()), "ghostty_key_event_set_action");
             GhosttyException.check(ghostty_key_event_set_mods(keyEvent, (short) e.mods()), "ghostty_key_event_set_mods");
+            GhosttyException.check(ghostty_key_event_set_consumed_mods(keyEvent, (short) consumedMods), "ghostty_key_event_set_consumed_mods");
             GhosttyException.check(ghostty_key_event_set_unshifted_codepoint(keyEvent, e.unshiftedCodePoint()), "ghostty_key_event_set_unshifted_codepoint");
             // The event borrows the text (does not copy): it lives in `a` until after encode.
             MemorySegment s = GhosttyString.allocate(a);
