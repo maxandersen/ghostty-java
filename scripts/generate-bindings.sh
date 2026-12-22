@@ -75,7 +75,7 @@ cat > "$WORK/out/$PKG_DIR/package-info.java" <<JAVA
  *
  * <p>These bindings are intentionally unsafe: they mirror the C API one-to-one, perform
  * no lifetime checks and report errors as raw {@code GhosttyResult} ints. Layouts are
- * shared across macOS/Linux LP64 and Windows x64 LLP64 (C_LONG denotes size_t); see docs/compatibility.md.
+ * shared across macOS/Linux LP64 and Windows x64/Arm64 LLP64 (C_LONG denotes size_t); see docs/compatibility.md.
  */
 package $PKG;
 JAVA

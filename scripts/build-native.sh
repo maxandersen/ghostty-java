@@ -46,7 +46,7 @@ case "$CLASSIFIER" in
   osx-x86_64) ZTARGET=x86_64-macos; LIB=libghostty-vt.dylib ;;
   linux-x86_64) ZTARGET=x86_64-linux-gnu.$GLIBC; LIB=libghostty-vt.so ;;
   linux-aarch64) ZTARGET=aarch64-linux-gnu.$GLIBC; LIB=libghostty-vt.so ;;
-  windows-x86_64) ZTARGET=x86_64-windows-gnu; LIB=ghostty-vt.dll ;;
+  windows-x86_64|windows-aarch64) ZTARGET=${CLASSIFIER#windows-}-windows-gnu; LIB=ghostty-vt.dll ;;
   *) echo "unknown classifier $CLASSIFIER" >&2; exit 1 ;;
 esac
 # Linux: always pin the target (glibc floor), even for native builds. Others: only when crossing.

@@ -115,7 +115,9 @@ class LoaderTest {
         assertEquals("windows-x86_64", GhosttyPlatform.of("Windows 11", "amd64").classifier());
         assertEquals("ghostty-vt.dll", GhosttyPlatform.of("Windows 11", "amd64").libraryFileName());
         assertTrue(GhosttyPlatform.of("Windows 11", "amd64").bindingsLayoutCompatible());
-        assertFalse(GhosttyPlatform.of("Windows 11", "aarch64").bindingsLayoutCompatible());
+        assertEquals("windows-aarch64", GhosttyPlatform.of("Windows 11", "arm64").classifier());
+        assertTrue(GhosttyPlatform.of("Windows 11", "aarch64").bindingsLayoutCompatible());
+        assertFalse(GhosttyPlatform.of("Windows 11", "x86").bindingsLayoutCompatible());
         assertTrue(GhosttyPlatform.of("Linux", "aarch64").bindingsLayoutCompatible());
     }
 
