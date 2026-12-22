@@ -1,6 +1,7 @@
 package dk.xam.ghostty.vt;
 
 import dk.xam.ghostty.vt.ffm.GhosttyLibrary;
+import dk.xam.ghostty.vt.ffm.generated.GhosttyColorRgb;
 import dk.xam.ghostty.vt.ffm.generated.GhosttyGridRef;
 import dk.xam.ghostty.vt.ffm.generated.GhosttyPoint;
 import dk.xam.ghostty.vt.ffm.generated.GhosttyPointCoordinate;
@@ -340,13 +341,48 @@ public final class GhosttyTerminal implements AutoCloseable {
         }
     }
 
+    /** Set all 256 packed RGB defaults. OSC 4 overrides remain under application control. */
+    public void setDefaultPalette(int[] palette) {
+        if (palette.length != 256) throw new IllegalArgumentException("Expected 256 palette entries");
+        enterMutating("setDefaultPalette");
+        try (Arena a = Arena.ofConfined()) {
+            var colors = GhosttyColorRgb.allocateArray(256, a);
+            for (int i = 0; i < 256; i++) {
+                int rgb = palette[i];
+                if (rgb >>> 24 != 0) throw new IllegalArgumentException("Invalid RGB at " + i);
+                putColor(GhosttyColorRgb.asSlice(colors, i), rgb);
+            }
+            GhosttyException.check(ghostty_terminal_set(handle, GHOSTTY_TERMINAL_OPT_COLOR_PALETTE(), colors),
+                    "ghostty_terminal_set(COLOR_PALETTE)");
+        } finally {
+            exit();
+        }
+    }
+
+    /** Configure the shape and blink restored by DECSCUSR reset (CSI 0 SP q). */
+    public void setDefaultCursor(CursorStyle style, boolean blink) {
+        enterMutating("setDefaultCursor");
+        try (Arena a = Arena.ofConfined()) {
+            GhosttyException.check(ghostty_terminal_set(handle, GHOSTTY_TERMINAL_OPT_DEFAULT_CURSOR_STYLE(),
+                    a.allocateFrom(JAVA_INT, style.ordinal())), "ghostty_terminal_set(DEFAULT_CURSOR_STYLE)");
+            GhosttyException.check(ghostty_terminal_set(handle, GHOSTTY_TERMINAL_OPT_DEFAULT_CURSOR_BLINK(),
+                    a.allocateFrom(JAVA_BYTE, (byte) (blink ? 1 : 0))), "ghostty_terminal_set(DEFAULT_CURSOR_BLINK)");
+        } finally {
+            exit();
+        }
+    }
+
+    private static void putColor(MemorySegment v, int rgb) {
+        GhosttyColorRgb.r(v, (byte) (rgb >> 16));
+        GhosttyColorRgb.g(v, (byte) (rgb >> 8));
+        GhosttyColorRgb.b(v, (byte) rgb);
+    }
+
     private void setColor(Arena a, int opt, int rgb, String name) {
         MemorySegment v = MemorySegment.NULL;
         if (rgb >= 0) {
-            v = dk.xam.ghostty.vt.ffm.generated.GhosttyColorRgb.allocate(a);
-            dk.xam.ghostty.vt.ffm.generated.GhosttyColorRgb.r(v, (byte) (rgb >> 16));
-            dk.xam.ghostty.vt.ffm.generated.GhosttyColorRgb.g(v, (byte) (rgb >> 8));
-            dk.xam.ghostty.vt.ffm.generated.GhosttyColorRgb.b(v, (byte) rgb);
+            v = GhosttyColorRgb.allocate(a);
+            putColor(v, rgb);
         }
         GhosttyException.check(ghostty_terminal_set(handle, opt, v), "ghostty_terminal_set(" + name + ")");
     }

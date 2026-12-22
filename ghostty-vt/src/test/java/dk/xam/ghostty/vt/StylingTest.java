@@ -29,6 +29,24 @@ class StylingTest {
     }
 
     @Test
+    void themeDefaultsSurviveOscAndCursorResets() {
+        assertThrows(IllegalArgumentException.class, () -> t.setDefaultPalette(new int[16]));
+        int[] palette = new int[256];
+        palette[1] = 0x123456;
+        t.setDefaultPalette(palette);
+        t.setDefaultCursor(CursorStyle.BAR, true);
+        t.write("\033[41m \033]4;1;#abcdef\007\033[2 q");
+        rs.update();
+        assertEquals(0xabcdef, rs.row(0).cell(0).backgroundRgb());
+        assertEquals(CursorStyle.BLOCK, rs.cursor().style());
+        t.write("\033]104;1\007\033[0 q");
+        rs.update();
+        assertEquals(0x123456, rs.row(0).cell(0).backgroundRgb());
+        assertEquals(CursorStyle.BAR, rs.cursor().style());
+        assertTrue(rs.cursor().blinking());
+    }
+
+    @Test
     void ansi16() {
         assertEquals(new TerminalColor.Palette(1), first("31").style().foreground());
         assertEquals(new TerminalColor.Palette(9), first("91").style().foreground());
