@@ -107,6 +107,40 @@ class TerminalViewTest {
         test.get(10, TimeUnit.SECONDS);
     }
 
+    @Test void codepointMappingOverridesOneClusterWithoutMovingItsNeighbor() throws Exception {
+        var test = new FutureTask<Void>(() -> {
+            try (var t = GhosttyTerminal.create(8, 3)) {
+                t.setDefaultColors(0xffffff, 0);
+                t.write("\033[1mM\u0301\033[0;44mX");
+                try (var view = new TerminalView(t, Font.font("Monospaced", 20))) {
+                    var before = view.snapshot(null, null).getPixelReader();
+                    var small = Font.font("Serif", 10);
+                    view.setGlyphFontResolver((cp, face) -> {
+                        if (cp != 'M') return null;
+                        assertEquals(view.fonts().bold(), face);
+                        return small;
+                    });
+                    var after = view.snapshot(null, null).getPixelReader();
+                    view.setGlyphFontResolver(null);
+                    var restored = view.snapshot(null, null).getPixelReader();
+                    int w = (int) view.cellWidth();
+                    boolean changed = false;
+                    for (int y = 0; y < view.cellHeight(); y++) for (int x = 0; x < 2*w; x++) {
+                        int original = before.getArgb(x, y);
+                        if (x < w) changed |= original != after.getArgb(x, y);
+                        else assertEquals(original, after.getArgb(x, y));
+                        assertEquals(original, restored.getArgb(x, y));
+                    }
+                    assertTrue(changed);
+                    assertEquals(2, view.cursor().x());
+                }
+            }
+            return null;
+        });
+        Platform.runLater(test);
+        test.get(10, TimeUnit.SECONDS);
+    }
+
     @Test void nerdFontStylesStayInTheRequestedFamily() {
         var family = "JetBrainsMono Nerd Font Mono";
         org.junit.jupiter.api.Assumptions.assumeTrue(Font.getFontNames(family).containsAll(java.util.List.of(

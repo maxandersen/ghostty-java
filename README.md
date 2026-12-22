@@ -185,6 +185,19 @@ Only the regular face sets cell dimensions. Zoom repaints the existing terminal;
 the host still resizes the terminal and PTY. Common single and double box rules, Unicode Block Elements and solid Powerline
 separators are drawn on the grid, independent of the installed font.
 
+Map specific code points to a different face without changing the grid. For
+example, after loading a Nerd Font, map the BMP private-use range:
+
+```java
+var symbols = new Font("JetBrainsMono NFM Regular", view.fonts().regular().getSize());
+view.setGlyphFontResolver((cp, face) -> cp >= 0xe000 && cp <= 0xf8ff ? symbols : null);
+```
+
+The callback receives the cluster's first code point and the selected styled
+face. A non-null result overrides even vector symbols and emoji. Returning null
+keeps normal rendering. Cache fonts outside the callback and update them on
+zoom. This is explicit mapping, not automatic detection of missing glyphs.
+
 #### Grid styling
 
 For breathing room *around* a terminal, put the view in a JavaFX `StackPane`

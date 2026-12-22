@@ -104,6 +104,7 @@ public final class TerminalView extends Group implements AutoCloseable {
     private EmojiRenderer emoji;
     private TerminalFonts fonts;
     private DoubleFunction<TerminalFonts> fontResolver;
+    private GlyphFontResolver glyphFontResolver;
     private double fontWidth, fontHeight;
     private double width, height, textY, lineWidth, cursorWidth, underlineY, ruleWidth;
     private boolean repaintAll;
@@ -198,6 +199,24 @@ public final class TerminalView extends Group implements AutoCloseable {
     }
 
     public TerminalFonts fonts() { return fonts; }
+
+    @FunctionalInterface
+    public interface GlyphFontResolver {
+        /** Map the first code point of a cluster to a cached face, or null for normal rendering.
+         * Called during painting: do not block, discover fonts or modify the terminal here. */
+        Font resolve(int codePoint, Font styledFace);
+    }
+
+    /** Override drawing for selected code points without changing grid metrics. Null clears the mapping. */
+    public void setGlyphFontResolver(GlyphFontResolver resolver) {
+        glyphFontResolver = resolver;
+        repaintAll = true;
+        refresh();
+    }
+
+    private Font mappedFont(String text, Font styledFace) {
+        return glyphFontResolver == null ? null : glyphFontResolver.resolve(text.codePointAt(0), styledFace);
+    }
 
     /** Replace the discovery policy with a specific regular face and its siblings. */
     public void setFont(Font font) {
@@ -370,7 +389,9 @@ public final class TerminalView extends Group implements AutoCloseable {
                 && !(blinkOff && cell.style().blink() && cell.style().faint())) {
             cursorGlyph.setOpacity(blinkOff && cell.style().blink() ? 0.5 : 1);
             cursorGlyph.setText(cell.text());
-            cursorGlyph.setFont(fonts.forStyle(cell.style().flags()));
+            var face = fonts.forStyle(cell.style().flags());
+            var mapped = mappedFont(cell.text(), face);
+            cursorGlyph.setFont(mapped != null ? mapped : face);
             cursorGlyph.setFill(rgb(colors.background() == colors.cursor().orElse(colors.foreground())
                     ? colors.foreground() : colors.background()));
             cursorGlyph.setX(x);
@@ -433,8 +454,18 @@ public final class TerminalView extends Group implements AutoCloseable {
                 // Space still owns its background, selection and decorations, but has no ink.
                 if (!text.equals(" ")) {
                     g.setFill(rgb(fg));
-                    if (!drawSpecial(text, x, y, size)) {
-                        g.setFont(fonts.forStyle(flags));
+                    var face = fonts.forStyle(flags);
+                    var mapped = mappedFont(text, face);
+                    if (mapped != null) {
+                        g.save();
+                        g.beginPath();
+                        g.rect(x, y, size, height);
+                        g.clip();
+                        g.setFont(mapped);
+                        g.fillText(text, x, y + textY, size);
+                        g.restore();
+                    } else if (!drawSpecial(text, x, y, size)) {
+                        g.setFont(face);
                         g.fillText(text, x, y + textY, size);
                     }
                 }
@@ -508,6 +539,7 @@ public final class TerminalView extends Group implements AutoCloseable {
         pasteTarget = null;
         pasteHandler = null;
         emoji = null;
+        glyphFontResolver = null;
         state.close();
         canvas.setWidth(0);
         canvas.setHeight(0);
