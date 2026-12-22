@@ -45,7 +45,8 @@ Design rules followed:
 
 `GhosttyTerminal` emulates a byte stream. It doesn't start a process, own a window or know
 which transport supplied the bytes. Keep JavaFX, PTYs, Valp and application frameworks out
-of `ghostty-vt`. A [TamboUI backend](tamboui.md), for example, would consume the facade.
+of `ghostty-vt`. A [TamboUI backend](tamboui.md) or [Swing frontend](swing.md)
+could consume the facade without changing those dependencies.
 
 The host owns the transport and the model. A local shell, a zmx attachment and a Rex stream
 can use the same view. Detaching a client must not kill a durable session. Keep pty4j as a
