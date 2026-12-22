@@ -12,7 +12,7 @@
   <artifactId>ghostty-javafx</artifactId>
   <name>Ghostty JavaFX</name>
   <properties>
-    <test.argLine>${native.access},javafx.graphics --illegal-native-access=deny -Dglass.platform=Headless -Dprism.order=sw</test.argLine>
+    <test.argLine>${native.access},javafx.graphics --illegal-native-access=deny -Djava.awt.headless=true -Dglass.platform=Headless -Dprism.order=sw</test.argLine>
   </properties>
   <dependencies>
     <dependency>

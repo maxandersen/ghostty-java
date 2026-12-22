@@ -73,14 +73,15 @@ class TerminalViewTest {
 
     @Test void appleColorEmojiJoinsRegionalIndicatorsInsideOneWideCell() throws Exception {
         org.junit.jupiter.api.Assumptions.assumeTrue(Font.getFamilies().contains("Apple Color Emoji"));
+        // Keep cold Java2D font discovery off the shared FX event loop, as in the pilot.
+        var emoji = EmojiRenderer.create();
+        assertTrue(emoji.isSupported());
         var test = new FutureTask<Void>(() -> {
             try (var t = GhosttyTerminal.create(8, 3)) {
                 t.setDefaultColors(0xffffff, 0);
                 t.write("\033[?2027h🇩🇰");
                 try (var view = new TerminalView(t, Font.font("Monospaced", 18))) {
                     var original = view.snapshot(null, null);
-                    var emoji = EmojiRenderer.create();
-                    assertTrue(emoji.isSupported());
                     view.setEmojiRenderer(emoji);
                     var px = view.snapshot(null, null).getPixelReader();
                     int red = 0;
