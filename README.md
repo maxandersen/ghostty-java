@@ -147,7 +147,8 @@ view.close();    // when removing the view; the caller still owns terminal
 
 The view follows the terminal grid, not the window size. Use one active renderer per
 terminal. The host owns focus: request focus on the view for cursor and text blink.
-An unfocused view in a scene shows a hollow cursor. `view.cursor()` exposes the last
+Blinking text alternates between full and half opacity; already faint text
+alternates between faint and hidden. An unfocused view in a scene shows a hollow cursor. `view.cursor()` exposes the last
 presented position even when hidden; check for null before the first frame and
 `inViewport()` when scrolled back.
 

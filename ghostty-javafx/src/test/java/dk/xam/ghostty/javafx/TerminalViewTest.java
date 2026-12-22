@@ -87,11 +87,15 @@ class TerminalViewTest {
                 t.write("\033[2 q");
                 view.refresh();
                 assertFalse(view.blinking());
-                t.write("\033[5;4m ");
+                t.write("\033[5;4mX\033[2mX");
                 view.refresh();
                 assertTrue(view.blinking());
                 waitForTicks(600);
-                assertEquals(0xff000000, view.snapshot(null, null).getPixelReader().getArgb(1, (int)view.cellHeight()-2));
+                var low = view.snapshot(null, null).getPixelReader();
+                int baseline = (int) view.cellHeight() - 2;
+                int level = low.getArgb(1, baseline) & 255;
+                assertTrue(level == 127 || level == 128, "blink should dim, got " + level);
+                assertEquals(0xff000000, low.getArgb((int)view.cellWidth()+1, baseline), "already faint");
                 stage.getScene().getRoot().requestFocus();
                 assertFalse(view.blinking());
                 assertEquals(0xffffffff, view.snapshot(null, null).getPixelReader().getArgb(1, (int)view.cellHeight()-2));

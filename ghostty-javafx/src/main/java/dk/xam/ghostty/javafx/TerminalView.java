@@ -280,7 +280,8 @@ public final class TerminalView extends Group implements AutoCloseable {
         cursor.setX(x);
         cursor.setY(y + height - cursor.getHeight());
         if (style == CursorStyle.BLOCK && !cell.text().isEmpty() && !cell.style().invisible()
-                && !(blinkOff && cell.style().blink())) {
+                && !(blinkOff && cell.style().blink() && cell.style().faint())) {
+            cursorGlyph.setOpacity(blinkOff && cell.style().blink() ? 0.5 : 1);
             cursorGlyph.setText(cell.text());
             cursorGlyph.setFont(fonts[cell.style().flags() & (CellStyle.BOLD | CellStyle.ITALIC)]);
             cursorGlyph.setFill(rgb(colors.background() == colors.cursor().orElse(colors.foreground())
@@ -325,9 +326,11 @@ public final class TerminalView extends Group implements AutoCloseable {
                 g.fillRect(x, y, size, height);
             }
             if ((flags & CellStyle.INVISIBLE) != 0) return;
-            if ((flags & CellStyle.BLINK) != 0) {
-                blinkingRows.set(index);
-                if (blinkOff) return;
+            boolean blinking = (flags & CellStyle.BLINK) != 0;
+            if (blinking) blinkingRows.set(index);
+            if (blinking && blinkOff) {
+                if ((flags & CellStyle.FAINT) != 0) return;
+                g.setGlobalAlpha(0.5);
             }
             if ((flags & CellStyle.FAINT) != 0) fg = (fg & bg) + (((fg ^ bg) & 0xfefefe) >> 1);
             if (cell.hasText()) {
@@ -349,6 +352,7 @@ public final class TerminalView extends Group implements AutoCloseable {
             var underline = CellStyle.underline(flags);
             if (underline != Underline.NONE)
                 paintUnderline(underline, cell.style().underlineColor(), fg, x, y, size);
+            if (blinking && blinkOff) g.setGlobalAlpha(1);
         });
     }
 
