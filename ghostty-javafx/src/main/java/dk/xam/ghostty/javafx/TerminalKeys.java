@@ -61,7 +61,13 @@ public final class TerminalKeys {
             suppressTyped = true;
             return null;
         }
-        if (event.getEventType() == KeyEvent.KEY_TYPED) return typed(event.getCharacter());
+        // Ctrl+Alt can be AltGr; wait for its layout text instead of sending a shortcut.
+        boolean shortcut = !(event.isControlDown() && event.isAltDown())
+                && (event.isControlDown() || event.isAltDown() && altAsMeta);
+        if (event.getEventType() == KeyEvent.KEY_TYPED) {
+            if (pending == null && shortcut) return null;
+            return typed(event.getCharacter());
+        }
         if (event.getEventType() != KeyEvent.KEY_PRESSED) return null;
 
         pending = null;
@@ -72,9 +78,7 @@ public final class TerminalKeys {
         if (down.containsKey(code)) {
             key = new TerminalInput.KeyEvent(key.key(), KeyAction.REPEAT, mods, null, key.unshiftedCodePoint());
         }
-        boolean altGr = event.isControlDown() && event.isAltDown();
-        boolean shortcut = event.isControlDown() || event.isAltDown() && altAsMeta;
-        if (base != 0 && (altGr || !shortcut)) {
+        if (base != 0 && !shortcut) {
             // KEY_PRESSED has a key identity; only KEY_TYPED has layout-correct text.
             pending = new Pending(code, key);
             return null;

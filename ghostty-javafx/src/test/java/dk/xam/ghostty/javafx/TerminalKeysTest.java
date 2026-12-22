@@ -103,6 +103,36 @@ class TerminalKeysTest {
         }
     }
 
+    @Test void piEditorReceivesOneShortcutAndNoExtraText() {
+        try (var terminal = GhosttyTerminal.create(80, 24)) {
+            terminal.write("\033[>7u");
+            var keys = new TerminalKeys(terminal.input(), false);
+            var view = new javafx.scene.Group();
+            var out = new java.io.ByteArrayOutputStream();
+            view.addEventHandler(KeyEvent.ANY, event -> {
+                var bytes = keys.encode(event);
+                if (bytes != null && bytes.length != 0) {
+                    out.writeBytes(bytes);
+                    event.consume();
+                }
+            });
+            view.fireEvent(press(KeyCode.U, false, true, false, false));
+            view.fireEvent(typed("u"));
+            view.fireEvent(new KeyEvent(KeyEvent.KEY_RELEASED, "", "", KeyCode.U, false, true, false, false));
+            view.fireEvent(press(KeyCode.C, false, false, true, false));
+            view.fireEvent(typed("ç"));
+            view.fireEvent(release(KeyCode.C));
+            assertEquals("\033[117;5u\033[117;5:3uç", out.toString(UTF_8));
+        }
+    }
+
+    @Test void isolatedControlTextDoesNotResendThePress() {
+        try (var terminal = GhosttyTerminal.create(80, 24)) {
+            var text = new KeyEvent(KeyEvent.KEY_TYPED, "c", "", KeyCode.UNDEFINED, false, true, false, false);
+            assertNull(TerminalKeys.encode(terminal.input(), text));
+        }
+    }
+
     @Test void functionKeysUseTheTerminalEncoder() {
         try (var terminal = GhosttyTerminal.create(80, 24)) {
             var input = terminal.input();
