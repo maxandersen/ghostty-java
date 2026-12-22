@@ -8,7 +8,9 @@ import dk.xam.ghostty.vt.RenderState;
 import dk.xam.ghostty.vt.TerminalRow;
 import dk.xam.ghostty.vt.Underline;
 import javafx.animation.AnimationTimer;
+import javafx.application.Platform;
 import javafx.geometry.VPos;
+import javafx.scene.input.Clipboard;
 import javafx.scene.Group;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.paint.Color;
@@ -17,6 +19,10 @@ import javafx.scene.text.Font;
 import javafx.scene.text.FontPosture;
 import javafx.scene.text.FontWeight;
 import javafx.scene.text.Text;
+
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /**
  * Fixed-grid output view. The host owns the terminal and calls refresh on the FX thread
@@ -33,6 +39,52 @@ public final class TerminalView extends Group implements AutoCloseable {
     private final Font[] fonts = new Font[4];
     private double width, height;
     private boolean repaintAll;
+    private record PasteTarget(Consumer<byte[]> send, Predicate<String> confirmUnsafe) {}
+    private PasteTarget pasteTarget;
+    private BiConsumer<Clipboard, Consumer<String>> pasteHandler;
+
+    /** Configure on the FX thread. Replacing the destination cancels pending pastes. */
+    public void setPasteTarget(Consumer<byte[]> send, Predicate<String> confirmUnsafe) {
+        pasteTarget = new PasteTarget(java.util.Objects.requireNonNull(send),
+                java.util.Objects.requireNonNull(confirmUnsafe));
+    }
+
+    /** Read formats immediately on the FX thread. Complete with text on any thread,
+     * or omit completion to cancel. A null handler restores plain text paste. */
+    public void setPasteHandler(BiConsumer<Clipboard, Consumer<String>> handler) {
+        pasteHandler = handler;
+    }
+
+    public void pasteClipboard() {
+        paste(Clipboard.getSystemClipboard());
+    }
+
+    /** Accept a clipboard or dragboard on the FX thread while its contents are valid. */
+    public void paste(Clipboard source) {
+        var target = pasteTarget;
+        if (target == null || terminal.isClosed()) return;
+        if (pasteHandler == null) {
+            if (source.hasString()) pasteText(source.getString());
+        } else {
+            pasteHandler.accept(source, text -> {
+                if (Platform.isFxApplicationThread()) deliver(target, text);
+                else Platform.runLater(() -> deliver(target, text));
+            });
+        }
+    }
+
+    /** Apply the same safety and bracketed-paste policy to host-supplied text on the FX thread. */
+    public void pasteText(String text) {
+        deliver(pasteTarget, text);
+    }
+
+    private void deliver(PasteTarget target, String text) {
+        if (target == null || target != pasteTarget || text == null || text.isEmpty() || terminal.isClosed()) return;
+        // A modal confirmation can close or retarget the view through a nested event loop.
+        var bytes = terminal.input().encodePaste(text, value ->
+                target.confirmUnsafe.test(value) && target == pasteTarget && !terminal.isClosed());
+        if (bytes.length > 0) target.send.accept(bytes);
+    }
 
     /** Opt into shared color emoji shaping, or pass null to restore JavaFX text. */
     public void setEmojiRenderer(EmojiRenderer renderer) {
@@ -210,6 +262,8 @@ public final class TerminalView extends Group implements AutoCloseable {
     @Override public void close() {
         stopRetry();
         if (mouse != null) mouse.reset();
+        pasteTarget = null;
+        pasteHandler = null;
         emoji = null;
         state.close();
         canvas.setWidth(0);

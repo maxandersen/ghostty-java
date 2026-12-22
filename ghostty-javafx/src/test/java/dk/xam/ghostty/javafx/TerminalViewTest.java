@@ -32,6 +32,45 @@ class TerminalViewTest {
         Platform.enterNestedEventLoop(pause);
     }
 
+    @Test void pasteResolvesFormatsBeforeAsyncCompletionAndStaysWithItsTarget() throws Exception {
+        var test = new FutureTask<Void>(() -> {
+            try (var t = GhosttyTerminal.create(8, 3);
+                 var view = new TerminalView(t, Font.font("Monospaced", 15))) {
+                var sent = new java.util.ArrayList<String>();
+                var pending = new java.util.ArrayList<java.util.function.Consumer<String>>();
+                view.setPasteTarget(bytes -> {
+                    assertTrue(Platform.isFxApplicationThread());
+                    sent.add(new String(bytes, java.nio.charset.StandardCharsets.UTF_8));
+                }, _ -> false);
+                var content = new javafx.scene.input.ClipboardContent();
+                content.putString("plain");
+                content.putHtml("<b>rich</b>");
+                javafx.scene.input.Clipboard.getSystemClipboard().setContent(content);
+                view.pasteClipboard();
+                view.setPasteHandler((source, finish) -> {
+                    assertEquals("<b>rich</b>", source.getHtml());
+                    pending.add(finish);
+                });
+                view.pasteClipboard();
+                t.write("\033[?2004h");
+                Thread.startVirtualThread(() -> pending.getFirst().accept("rich")).join();
+                waitForTicks(50);
+                view.pasteText("unsafe\n");
+                assertEquals(java.util.List.of("plain", "\033[200~rich\033[201~"), sent);
+                view.pasteClipboard();
+                view.setPasteTarget(_ -> fail("retargeted paste"), _ -> true);
+                pending.getLast().accept("late");
+                view.pasteClipboard();
+                view.close();
+                pending.getLast().accept("closed");
+                assertEquals(2, sent.size());
+            }
+            return null;
+        });
+        Platform.runLater(test);
+        test.get(10, TimeUnit.SECONDS);
+    }
+
     @Test void appleColorEmojiJoinsRegionalIndicatorsInsideOneWideCell() throws Exception {
         org.junit.jupiter.api.Assumptions.assumeTrue(Font.getFamilies().contains("Apple Color Emoji"));
         var test = new FutureTask<Void>(() -> {

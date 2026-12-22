@@ -263,6 +263,27 @@ read the text on a handled mouse release. Ghostty joins soft wraps, preserves ha
 line breaks and applies bracketed paste when requested. Declining an unsafe paste
 sends nothing.
 
+For JavaFX, configure a destination once per view. Plain text works without a
+custom handler. A handler can choose among all advertised formats:
+
+```java
+view.setPasteTarget(this::enqueueInput, this::confirmUnsafePaste);
+view.setPasteHandler((source, finish) -> {
+    if (source.hasFiles()) uploadAndQuote(List.copyOf(source.getFiles()), finish);
+    else if (source.hasImage()) saveScreenshot(source.getImage(), finish);
+    else if (source.hasString()) finish.accept(source.getString());
+});
+view.pasteClipboard();          // menu or shortcut
+view.paste(event.getDragboard()); // inside an accepted drop
+view.pasteText("hello");        // already resolved; same safety and mode checks
+```
+
+Read clipboard or dragboard data on the FX thread during the callback, not after
+a drop returns. Call `finish` once with the resulting text on any thread, or not
+at all to cancel. Completion runs on the FX thread in completion order; closing
+the view or replacing its paste target cancels pending deliveries. The host owns
+drop acceptance, read-only checks, file lifetime, quoting and remote transfers.
+
 See the [replay benchmark](benchmarks/README.md) for a local GhosttyFX comparison and
 [renderer choices](docs/rendering.md) for the distinction between the VT and embedding APIs.
 The [TamboUI backend idea](docs/tamboui.md) is deferred, not a dependency.
