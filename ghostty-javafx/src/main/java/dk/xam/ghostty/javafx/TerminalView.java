@@ -332,10 +332,13 @@ public final class TerminalView extends Group implements AutoCloseable {
             if ((flags & CellStyle.FAINT) != 0) fg = (fg & bg) + (((fg ^ bg) & 0xfefefe) >> 1);
             if (cell.hasText()) {
                 var text = cell.text();
-                g.setFill(rgb(fg));
-                if (!drawSpecial(text, x, y, size)) {
-                    g.setFont(fonts[flags & (CellStyle.BOLD | CellStyle.ITALIC)]);
-                    g.fillText(text, x, y + height / 2, size);
+                // Space still owns its background, selection and decorations, but has no ink.
+                if (!text.equals(" ")) {
+                    g.setFill(rgb(fg));
+                    if (!drawSpecial(text, x, y, size)) {
+                        g.setFont(fonts[flags & (CellStyle.BOLD | CellStyle.ITALIC)]);
+                        g.fillText(text, x, y + height / 2, size);
+                    }
                 }
             }
             if ((flags & (CellStyle.STRIKETHROUGH | CellStyle.OVERLINE)) != 0) {
@@ -344,33 +347,37 @@ public final class TerminalView extends Group implements AutoCloseable {
                 if ((flags & CellStyle.OVERLINE) != 0) g.fillRect(x, y, size, 1);
             }
             var underline = CellStyle.underline(flags);
-            if (underline != Underline.NONE) {
-                int color = switch (cell.style().underlineColor()) {
-                    case TerminalColor.Default ignored -> fg;
-                    case TerminalColor.Palette p -> colors.paletteColor(p.index());
-                    case TerminalColor.Rgb c -> c.packed();
-                };
-                g.setFill(rgb(color));
-                double base = y + height - 2;
-                switch (underline) {
-                    case SINGLE -> g.fillRect(x, base, size, 1);
-                    case DOUBLE -> {
-                        g.fillRect(x, base, size, 1);
-                        if (height >= 4) g.fillRect(x, base - 2, size, 1);
-                    }
-                    case DOTTED, DASHED -> {
-                        int length = underline == Underline.DOTTED ? 1 : 4;
-                        for (double i = 0; i < size; i += length + 2)
-                            g.fillRect(x + i, base, Math.min(length, size - i), 1);
-                    }
-                    case CURLY -> {
-                        for (int i = 0; i < size; i++)
-                            g.fillRect(x + i, base - (Math.abs((int)(x + i) % 4 - 2) - 1), 1, 1);
-                    }
-                    case NONE -> {}
-                }
-            }
+            if (underline != Underline.NONE)
+                paintUnderline(underline, cell.style().underlineColor(), fg, x, y, size);
         });
+    }
+
+    private void paintUnderline(Underline underline, TerminalColor ink, int fg, double x, double y, double size) {
+        var g = canvas.getGraphicsContext2D();
+        int color = switch (ink) {
+            case TerminalColor.Default ignored -> fg;
+            case TerminalColor.Palette p -> colors.paletteColor(p.index());
+            case TerminalColor.Rgb c -> c.packed();
+        };
+        g.setFill(rgb(color));
+        double base = y + height - 2;
+        switch (underline) {
+            case SINGLE -> g.fillRect(x, base, size, 1);
+            case DOUBLE -> {
+                g.fillRect(x, base, size, 1);
+                if (height >= 4) g.fillRect(x, base - 2, size, 1);
+            }
+            case DOTTED, DASHED -> {
+                int length = underline == Underline.DOTTED ? 1 : 4;
+                for (double i = 0; i < size; i += length + 2)
+                    g.fillRect(x + i, base, Math.min(length, size - i), 1);
+            }
+            case CURLY -> {
+                for (int i = 0; i < size; i++)
+                    g.fillRect(x + i, base - (Math.abs((int)(x + i) % 4 - 2) - 1), 1, 1);
+            }
+            case NONE -> {}
+        }
     }
 
     private boolean drawSpecial(String text, double x, double y, double size) {
