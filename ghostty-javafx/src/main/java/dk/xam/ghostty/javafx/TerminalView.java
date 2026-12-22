@@ -153,9 +153,13 @@ public final class TerminalView extends Group implements AutoCloseable {
             }
             if ((flags & CellStyle.INVISIBLE) != 0) return;
             if (cell.hasText()) {
-                g.setFont(fonts[flags & (CellStyle.BOLD | CellStyle.ITALIC)]);
+                var text = cell.text();
                 g.setFill(rgb(fg));
-                g.fillText(cell.text(), x, y + height / 2, size);
+                if (text.length() != 1 || text.charAt(0) < '─'
+                        || !CellGraphics.draw(g, text.charAt(0), x, y, size, height)) {
+                    g.setFont(fonts[flags & (CellStyle.BOLD | CellStyle.ITALIC)]);
+                    g.fillText(text, x, y + height / 2, size);
+                }
             }
             boolean underline = CellStyle.underline(flags) != Underline.NONE;
             boolean strike = (flags & CellStyle.STRIKETHROUGH) != 0;

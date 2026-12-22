@@ -5,6 +5,8 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import javafx.animation.PauseTransition;
 import javafx.application.Platform;
+import javafx.scene.SnapshotParameters;
+import javafx.scene.transform.Scale;
 import javafx.util.Duration;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -28,6 +30,30 @@ class TerminalViewTest {
         pause.setOnFinished(_ -> Platform.exitNestedEventLoop(pause, null));
         pause.play();
         Platform.enterNestedEventLoop(pause);
+    }
+
+    @Test void separatorsAndBoxRulesFillTheirCellsWithoutFontSupport() throws Exception {
+        var test = new FutureTask<Void>(() -> {
+            try (var t = GhosttyTerminal.create(8, 4)) {
+                t.setDefaultColors(0xffffff, 0);
+                t.write("\033[?25l─────\r\n│\uE0B0\uE0B2\r\n│");
+                try (var view = new TerminalView(t, Font.font("Monospaced", 15))) {
+                    int w = (int) view.cellWidth(), h = (int) view.cellHeight();
+                    var px = view.snapshot(null, null).getPixelReader();
+                    for (int x = 0; x < w * 5; x++)
+                        assertEquals(0xffffffff, px.getArgb(x, h / 2), "gap at x=" + x);
+                    for (int y = h; y < 3 * h; y++)
+                        assertEquals(0xffffffff, px.getArgb(w / 2, y), "gap at y=" + y);
+                    assertEquals(0xffffffff, px.getArgb(w + 1, h + h / 2));
+                    assertEquals(0xff000000, px.getArgb(2 * w - 1, h + 1));
+                    assertEquals(0xffffffff, px.getArgb(3 * w - 2, h + h / 2));
+                    assertEquals(0xff000000, px.getArgb(2 * w, h + 1));
+                }
+            }
+            return null;
+        });
+        Platform.runLater(test);
+        test.get(10, TimeUnit.SECONDS);
     }
 
     @Test void synchronizedOutputNeverPaintsIntermediateCells() throws Exception {
