@@ -78,6 +78,35 @@ class TerminalViewTest {
         test.get(10, TimeUnit.SECONDS);
     }
 
+    @Test void blocksAndDoubleRulesMeetWithoutFontBearings() throws Exception {
+        var test = new FutureTask<Void>(() -> {
+            try (var t = GhosttyTerminal.create(8, 3)) {
+                t.setDefaultColors(0xffffff, 0);
+                t.write("\033[?25l██▀▄▌▐▚▒\r\n═══");
+                try (var view = new TerminalView(t, Font.font("Serif", 18))) {
+                    int w = (int) view.cellWidth(), h = (int) view.cellHeight();
+                    var px = view.snapshot(null, null).getPixelReader();
+                    for (int x = 0; x < 2*w; x++) for (int y = 0; y < h; y++)
+                        assertEquals(0xffffffff, px.getArgb(x, y), "full block gap");
+                    for (int x = 0; x < 3*w; x++) {
+                        assertEquals(0xffffffff, px.getArgb(x,h+h/2-1));
+                        assertEquals(0xff000000, px.getArgb(x,h+h/2));
+                        assertEquals(0xffffffff, px.getArgb(x,h+h/2+1));
+                    }
+                    assertEquals(0xffffffff, px.getArgb(2*w,0));
+                    assertEquals(0xff000000, px.getArgb(2*w,h-1));
+                    assertEquals(0xffffffff, px.getArgb(6*w,0));
+                    assertEquals(0xff000000, px.getArgb(7*w-1,0));
+                    assertEquals(0xffffffff, px.getArgb(7*w-1,h-1));
+                    assertEquals(0.5, px.getColor(7*w,0).getRed(), 0.01);
+                }
+            }
+            return null;
+        });
+        Platform.runLater(test);
+        test.get(10, TimeUnit.SECONDS);
+    }
+
     @Test void nerdFontStylesStayInTheRequestedFamily() {
         var family = "JetBrainsMono Nerd Font Mono";
         org.junit.jupiter.api.Assumptions.assumeTrue(Font.getFontNames(family).containsAll(java.util.List.of(

@@ -182,7 +182,7 @@ Return `TerminalFonts.defaults(size)` to delegate discovery to the library, or
 `TerminalFonts.of(font)` to resolve only the siblings of your own regular face.
 Explicit `view.setFont(font)` replaces the resolver with that face and its siblings.
 Only the regular face sets cell dimensions. Zoom repaints the existing terminal;
-the host still resizes the terminal and PTY. Common box rules and solid Powerline
+the host still resizes the terminal and PTY. Common single and double box rules, Unicode Block Elements and solid Powerline
 separators are drawn on the grid, independent of the installed font.
 
 #### Grid styling
