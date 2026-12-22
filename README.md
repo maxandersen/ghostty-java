@@ -273,6 +273,32 @@ Option produces layout text by default on macOS. Use `new TerminalKeys(input, tr
 to treat it as terminal Alt. Ctrl+Alt on printable keys is reserved for AltGr text.
 JavaFX doesn't distinguish left/right modifiers or supply portable hardware scan codes.
 
+### Links on demand
+
+```java
+var links = view.links();
+links.setOnHyperlink(this::confirmAndOpen); // OSC 8: label need not match target
+links.addMatcher(TerminalLinks.URL, match -> confirmAndOpen(match.group()));
+links.addMatcher(TerminalLinks.PATH, match -> previewFile(match.group()));
+links.addMatcher(Pattern.compile("#([0-9]+)"), match -> previewIssue(match.group(1)));
+```
+
+On the FX thread call `links.hoverAt(column, row)` for a temporary underline,
+or `links.at(column, row)` for just the hit. Both return null on a miss.
+Call `clearHover()` on exit or modifier release. Only call `hit.activate()`
+for an intentional click on the same hit, not a drag. A new frame clears the
+underline and invalidates held hits. The host chooses modifiers, mouse
+reporting precedence, trusted schemes, local/remote paths and confirmation.
+No matcher runs during output or paint. Explicit OSC 8 labels win; otherwise
+the first registered matching rule wins. Use trusted linear-time patterns;
+Java regexes run synchronously. The built-ins are heuristics, not parsers.
+
+One visible soft-wrapped line is cached, including misses. Detection skips
+runs longer than seven rows or 4096 cells. Inference also skips partial
+lines at viewport boundaries and lines over 8192 UTF-16 units. OSC 8 hit
+ranges are local to the pointer for long labels; activation rechecks the
+URI against the captured grid.
+
 ### Mouse input
 
 Use `view.mouse()` on the FX thread. It uses the grid from the last `view.refresh()`.

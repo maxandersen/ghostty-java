@@ -71,8 +71,9 @@ public class Replay {
             } else {
                 vt = GhosttyTerminal.create(COLS,ROWS);
                 vt.setDefaultColors(0xffffff,0x101010);
-                if (engine.equals("ours")) {
+                if (engine.equals("ours") || engine.equals("links")) {
                     ours = new TerminalView(vt,font);
+                    if (engine.equals("links")) Links.enable(this);
                     cw = (int)ours.cellWidth();
                     ch = (int)ours.cellHeight();
                 }
@@ -214,7 +215,7 @@ public class Replay {
 
     public static void main(String[] args) throws Exception {
         engine=args[0];
-        if (!Set.of("ours","vt","upstream","no-links").contains(engine)) throw new IllegalArgumentException(engine);
+        if (!Set.of("ours","links","vt","upstream","no-links").contains(engine)) throw new IllegalArgumentException(engine);
         Path dir=Path.of(args[1]);
         int rounds=args.length>2?Integer.parseInt(args[2]):6;
         if(!engine.equals("vt")) Platform.startup(()->font=Font.font("Menlo",16));

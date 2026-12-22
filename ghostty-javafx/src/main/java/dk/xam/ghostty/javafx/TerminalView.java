@@ -100,6 +100,7 @@ public final class TerminalView extends Group implements AutoCloseable {
     private final RenderState state;
     private final GhosttyTerminal terminal;
     private TerminalMouse mouse;
+    private TerminalLinks links;
     private AnimationTimer retry;
     private EmojiRenderer emoji;
     private TerminalFonts fonts;
@@ -253,6 +254,12 @@ public final class TerminalView extends Group implements AutoCloseable {
     public double cellWidth() { return width; }
     public double cellHeight() { return height; }
 
+    /** Lazy link hit testing; the host chooses gestures and activation policy. */
+    public TerminalLinks links() {
+        if (links == null) links = new TerminalLinks(this, state);
+        return links;
+    }
+
     /** Lazily enable mouse encoding for hosts that forward pointer events. */
     public TerminalMouse mouse() {
         if (mouse == null) {
@@ -298,6 +305,7 @@ public final class TerminalView extends Group implements AutoCloseable {
 
     private void paintFrame() {
         stopRetry();
+        if (links != null) links.invalidate();
         var previous = colors;
         colors = state.colors();
         // OSC 10/11 can change the defaults without marking any rows dirty.
@@ -536,6 +544,7 @@ public final class TerminalView extends Group implements AutoCloseable {
         stopBlink();
         position = null;
         if (mouse != null) mouse.reset();
+        if (links != null) links.close();
         pasteTarget = null;
         pasteHandler = null;
         emoji = null;

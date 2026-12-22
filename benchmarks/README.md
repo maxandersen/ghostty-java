@@ -22,6 +22,19 @@ Reuse the **same directory** for comparisons: timing and system activity
 vary. Batches end at 25 ms of quiet, except cat (32 KiB). Replay runs
 as fast as possible, not at the original wall-clock pace.
 
+## Link detection
+
+Run `bash benchmarks/run.sh --links` after building the JavaFX modules. No
+captures needed. Compare the same 120×40 frame (80 URLs, 80 file references,
+40 OSC 8 labels) in separate JVMs: ours without/with registered handlers,
+GhosttyFX with/without default matchers. These are different policies, not
+identical highlights. Compare within-engine deltas. Replay prints submission
+and snapshot times in ms; probes below it are ns/op and FX-thread bytes/op.
+They exercise a fixed cell, horizontal and vertical movement, explicit links,
+alternating underlines, all 4800 cells, a write + refresh + lookup, and a
+40-row wrapped miss. Probes exclude snapshots and OS input delivery.
+`ENGINES=links` selects just the enabled run.
+
 ## Font comparison
 
 ```sh

@@ -32,6 +32,74 @@ class TerminalViewTest {
         Platform.enterNestedEventLoop(pause);
     }
 
+    @Test void linksAreLazyAndBoundToTheDisplayedFrame() throws Exception {
+        var test = new FutureTask<Void>(() -> {
+            try (var t = GhosttyTerminal.create(20, 6);
+                 var view = new TerminalView(t)) {
+                var links = view.links();
+                var opened = new java.util.ArrayList<String>();
+                links.setOnHyperlink(opened::add);
+                links.addMatcher(TerminalLinks.URL, m -> opened.add(m.group()));
+                links.addMatcher(TerminalLinks.PATH, m -> opened.add(m.group()));
+                links.addMatcher(java.util.regex.Pattern.compile("#(\\d+)"), m -> opened.add(m.group(1)));
+                t.write("界e\u0301 https://example.com/a.\r\nsrc/App.java:42:3\r\nC:\\src\\A.java:2 #17");
+                view.refresh();
+                var url = links.hoverAt(0, 1);
+                var underline = (javafx.scene.shape.Path) view.getChildren().getLast();
+                assertEquals(4, underline.getElements().size());
+                assertEquals("https://example.com/a", url.target());
+                assertEquals(4, url.startColumn());
+                assertSame(url, links.at(4, 0));
+                assertNull(links.at(5, 1));
+                assertTrue(url.activate());
+                assertTrue(links.at(1, 2).activate());
+                assertTrue(links.at(3, 3).activate());
+                assertTrue(links.at(17, 3).activate());
+                assertEquals(java.util.List.of("https://example.com/a", "src/App.java:42:3", "C:\\src\\A.java:2", "17"), opened);
+                t.write("\033[H\033[2J\033]8;;custom:first\007https://fake.io\033]8;;\007");
+                view.refresh();
+                assertTrue(underline.getElements().isEmpty());
+                assertFalse(url.activate());
+                var explicit = links.at(1, 0);
+                assertEquals("custom:first", explicit.target());
+                assertSame(explicit, links.at(14, 0));
+                assertTrue(explicit.activate());
+                t.write("\033[?2026h\r\033]8;;custom:second\007https://fake.io\033]8;;\007");
+                view.refresh();
+                assertFalse(explicit.activate());
+                t.write("\033[?2026l");
+                view.refresh();
+                assertEquals("custom:second", links.at(0, 0).target());
+                links.setOnHyperlink(null);
+                assertNull(links.at(0, 0));
+                t.write("\033[?1049h\033[H");
+                view.refresh();
+                assertNull(links.at(0, 0));
+                assertEquals(5, opened.size());
+
+                t.write("\033[?1049l\033[H\033[2J\033]8;;wide\007界\033]8;;\007");
+                links.setOnHyperlink(opened::add);
+                view.refresh();
+                assertEquals("wide", links.at(1, 0).target());
+                assertEquals(1, links.at(0, 0).endColumn());
+                t.write("\033[H\033[2Jhttps://a.org\r\n" + "next\r\n".repeat(12));
+                view.refresh();
+                assertNull(links.at(0, 0));
+                t.scrollback().scrollToTop();
+                view.refresh();
+                assertEquals("https://a.org", links.at(1, 0).target());
+                t.scrollback().scrollToBottom();
+                t.write("\033[H\033[2J" + "https://a.org/" + "x".repeat(110));
+                t.scrollback().scrollBy(-1);
+                view.refresh();
+                assertNull(links.at(0, 0), "never activate a truncated target");
+            }
+            return null;
+        });
+        Platform.runLater(test);
+        test.get(10, TimeUnit.SECONDS);
+    }
+
     @Test void cssReflowsTheGridAndKeepsCursorAndMouseAligned() throws Exception {
         var test = new FutureTask<Void>(() -> {
             Platform.setImplicitExit(false);

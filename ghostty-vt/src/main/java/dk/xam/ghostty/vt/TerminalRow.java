@@ -68,11 +68,20 @@ public final class TerminalRow {
 
     /** Whether this row soft-wraps into the next one ({@code GHOSTTY_ROW_DATA_WRAP}). */
     public boolean wrapped() {
+        return flag(GHOSTTY_ROW_DATA_WRAP());
+    }
+
+    /** Whether this row continues a soft wrap, including one above the viewport. */
+    public boolean wrapContinuation() {
+        return flag(GHOSTTY_ROW_DATA_WRAP_CONTINUATION());
+    }
+
+    private boolean flag(int key) {
         enter();
         try (var a = java.lang.foreign.Arena.ofConfined()) {
             long raw = rs.rowRaw(index);
             MemorySegment b = a.allocate(1);
-            GhosttyException.check(ghostty_row_get(raw, GHOSTTY_ROW_DATA_WRAP(), b), "ghostty_row_get(WRAP)");
+            GhosttyException.check(ghostty_row_get(raw, key, b), "ghostty_row_get(flag)");
             return b.get(JAVA_BYTE, 0) != 0;
         } finally {
             rs.lock.unlock();
