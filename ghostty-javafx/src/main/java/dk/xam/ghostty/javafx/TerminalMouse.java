@@ -4,9 +4,12 @@ import dk.xam.ghostty.vt.GhosttyTerminal;
 import dk.xam.ghostty.vt.Selection;
 import dk.xam.ghostty.vt.TerminalInput;
 import dk.xam.ghostty.vt.TerminalInput.MouseAction;
+import javafx.animation.KeyFrame;
+import javafx.animation.Timeline;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.input.ScrollEvent;
+import javafx.util.Duration;
 
 import java.util.Arrays;
 import java.util.EnumSet;
@@ -18,6 +21,9 @@ import java.util.EnumSet;
 public final class TerminalMouse {
     private static final byte[] LOCAL = new byte[0];
     private final GhosttyTerminal terminal;
+    private final Runnable refresh;
+    private Timeline autoscroll;
+    private int direction, dragColumn;
     private final EnumSet<MouseButton> pressed = EnumSet.noneOf(MouseButton.class);
     private int width, height, cellWidth, cellHeight;
     private boolean selecting, clearOnRelease;
@@ -25,11 +31,13 @@ public final class TerminalMouse {
     private double remainder;
     private boolean reporting;
 
-    TerminalMouse(GhosttyTerminal terminal) {
+    TerminalMouse(GhosttyTerminal terminal, Runnable refresh) {
         this.terminal = terminal;
+        this.refresh = refresh;
     }
 
     void resize(int width, int height, int cellWidth, int cellHeight) {
+        stopScrolling();
         terminal.input().setMouseGeometry(width, height, cellWidth, cellHeight);
         this.width = width;
         this.height = height;
@@ -41,10 +49,32 @@ public final class TerminalMouse {
 
     /** Forget unfinished gestures on focus loss. */
     public void reset() {
+        stopScrolling();
         pressed.clear();
         selecting = false;
         lastMotion = null;
         remainder = 0;
+    }
+
+    private void stopScrolling() {
+        if (autoscroll != null) autoscroll.stop();
+    }
+
+    private void scrollSelection() {
+        if (terminal.isClosed()) {
+            stopScrolling();
+            return;
+        }
+        var history = terminal.scrollback();
+        var bar = history.scrollbar();
+        if (direction < 0 ? bar.offset() == 0 : bar.atBottom()) {
+            stopScrolling();
+            return;
+        }
+        history.scrollBy(direction);
+        int row = direction < 0 ? 0 : height / cellHeight - 1;
+        if (!terminal.selection().extendTo(dragColumn, row)) stopScrolling();
+        refresh.run();
     }
 
     /**
@@ -60,6 +90,7 @@ public final class TerminalMouse {
         int column = Math.clamp((int) event.getX(), 0, width - 1) / cellWidth;
         int row = Math.clamp((int) event.getY(), 0, height - 1) / cellHeight;
         if (type == MouseEvent.MOUSE_PRESSED) {
+            stopScrolling();
             var unit = switch (event.getClickCount()) {
                 case 2 -> Selection.Unit.WORD;
                 case 3 -> Selection.Unit.LINE;
@@ -70,8 +101,20 @@ public final class TerminalMouse {
             clearOnRelease = unit == Selection.Unit.CELL;
         } else if (selecting && type == MouseEvent.MOUSE_DRAGGED) {
             clearOnRelease = false;
-            selection.extendTo(column, row);
+            direction = event.getY() < 0 ? -1 : event.getY() >= height ? 1 : 0;
+            if (!selection.extendTo(column, row) || direction == 0) {
+                stopScrolling();
+            } else {
+                dragColumn = column;
+                // Drag events stop when the pointer rests outside the viewport.
+                if (autoscroll == null) {
+                    autoscroll = new Timeline(new KeyFrame(Duration.millis(60), _ -> scrollSelection()));
+                    autoscroll.setCycleCount(Timeline.INDEFINITE);
+                }
+                autoscroll.play();
+            }
         } else if (selecting && type == MouseEvent.MOUSE_RELEASED) {
+            stopScrolling();
             selecting = false;
             if (clearOnRelease) selection.clear();
         } else return false;

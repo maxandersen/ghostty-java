@@ -59,7 +59,7 @@ public final class TerminalView extends Group implements AutoCloseable {
     /** Lazily enable mouse encoding for hosts that forward pointer events. */
     public TerminalMouse mouse() {
         if (mouse == null) {
-            mouse = new TerminalMouse(terminal);
+            mouse = new TerminalMouse(terminal, this::refresh);
             mouse.resize((int) canvas.getWidth(), (int) canvas.getHeight(), (int) width, (int) height);
         }
         return mouse;
@@ -141,6 +141,7 @@ public final class TerminalView extends Group implements AutoCloseable {
     }
 
     @Override public void close() {
+        if (mouse != null) mouse.reset();
         state.close();
         canvas.setWidth(0);
         canvas.setHeight(0);

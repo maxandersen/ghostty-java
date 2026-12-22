@@ -28,7 +28,7 @@ class TerminalMouseTest {
 
     @Test void localSelectionCanOverrideTrackingAndSurvivesRelease() {
         try (var t = GhosttyTerminal.create(12, 4)) {
-            var mouse = new TerminalMouse(t);
+            var mouse = new TerminalMouse(t, () -> {});
             mouse.resize(120, 80, 10, 20);
             t.write("hello world\033[?1002h\033[?1006h");
             for (var type : java.util.List.of(MOUSE_PRESSED, MOUSE_DRAGGED, MOUSE_RELEASED)) {
@@ -48,7 +48,7 @@ class TerminalMouseTest {
 
     @Test void onlyReportedPressOwnsTheGesture() {
         try (var t = GhosttyTerminal.create(8, 4)) {
-            var mouse = new TerminalMouse(t);
+            var mouse = new TerminalMouse(t, () -> {});
             mouse.resize(80, 80, 10, 20);
             var press = pointer(MOUSE_PRESSED, 15, 25);
             var drag = pointer(MOUSE_DRAGGED, 25, 25);
@@ -71,7 +71,7 @@ class TerminalMouseTest {
 
     @Test void resizeUpdatesClickDragReleaseAndWheelTogether() {
         try (var t = GhosttyTerminal.create(8, 4)) {
-            var mouse = new TerminalMouse(t);
+            var mouse = new TerminalMouse(t, () -> {});
             mouse.resize(80, 80, 10, 20);
             t.write("\033[?1002h\033[?1006h");
             t.resize(16, 8);
@@ -87,7 +87,7 @@ class TerminalMouseTest {
 
     @Test void scrollHistoryOrReportWheelButNeverBoth() {
         try (var t = GhosttyTerminal.create(8, 4)) {
-            var mouse = new TerminalMouse(t);
+            var mouse = new TerminalMouse(t, () -> {});
             mouse.resize(80, 80, 10, 20);
             t.write("row\r\n".repeat(20));
             var history = t.scrollback();

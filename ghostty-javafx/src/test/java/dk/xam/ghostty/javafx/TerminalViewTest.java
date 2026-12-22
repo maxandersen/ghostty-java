@@ -3,13 +3,71 @@ package dk.xam.ghostty.javafx;
 import dk.xam.ghostty.vt.GhosttyTerminal;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
+import javafx.animation.PauseTransition;
 import javafx.application.Platform;
+import javafx.util.Duration;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
 import javafx.scene.text.Font;
 import org.junit.jupiter.api.Test;
 
+import static javafx.scene.input.MouseEvent.*;
+import static dk.xam.ghostty.javafx.TerminalMouseTest.pointer;
 import static org.junit.jupiter.api.Assertions.*;
 
 class TerminalViewTest {
+    @BeforeAll static void start() { Platform.startup(() -> {}); }
+    @AfterAll static void stop() { Platform.exit(); }
+
+    private static void waitForTicks() {
+        var pause = new PauseTransition(Duration.millis(300));
+        pause.setOnFinished(_ -> Platform.exitNestedEventLoop(pause, null));
+        pause.play();
+        Platform.enterNestedEventLoop(pause);
+    }
+
+    @Test void heldDragScrollsAndExtendsUntilReleaseOrReentry() throws Exception {
+        var test = new FutureTask<Void>(() -> {
+            try (var terminal = GhosttyTerminal.create(12, 4);
+                 var view = new TerminalView(terminal, Font.font("Monospaced", 16))) {
+                for (int i = 0; i < 50; i++) terminal.write("row" + i + "\r\n");
+                var mouse = view.mouse();
+                var history = terminal.scrollback();
+                history.scrollToRow(20);
+                view.refresh();
+                double h = view.cellHeight();
+                mouse.select(pointer(MOUSE_PRESSED, 0, h));
+                mouse.select(pointer(MOUSE_DRAGGED, 0, -0.5));
+                waitForTicks();
+                long top = history.scrollbar().offset();
+                assertTrue(top < 19, "held drag must scroll more than one row: " + top);
+                assertTrue(terminal.selection().text().startsWith("row" + top + "\n"));
+                assertTrue(terminal.selection().text().endsWith("\nr"));
+                mouse.select(pointer(MOUSE_RELEASED, 0, -1));
+                waitForTicks();
+                assertEquals(top, history.scrollbar().offset());
+
+                mouse.select(pointer(MOUSE_PRESSED, 0, h));
+                mouse.select(pointer(MOUSE_DRAGGED, 0, 4 * h));
+                waitForTicks();
+                long down = history.scrollbar().offset();
+                assertTrue(down > top + 1, "held drag down: " + down);
+                assertTrue(terminal.selection().text().startsWith("row" + (top + 1) + "\n"));
+                mouse.select(pointer(MOUSE_DRAGGED, 0, h));
+                waitForTicks();
+                assertEquals(down, history.scrollbar().offset());
+
+                mouse.select(pointer(MOUSE_DRAGGED, 0, -1));
+                mouse.reset();
+                waitForTicks();
+                assertEquals(down, history.scrollbar().offset());
+            }
+            return null;
+        });
+        Platform.runLater(test);
+        test.get(10, TimeUnit.SECONDS);
+    }
+
     private static String move(TerminalMouse mouse, int x, int y) {
         var event = TerminalMouseTest.pointer(javafx.scene.input.MouseEvent.MOUSE_MOVED, x, y);
         return new String(mouse.encode(event, false), java.nio.charset.StandardCharsets.UTF_8);
@@ -59,11 +117,7 @@ class TerminalViewTest {
             }
             return null;
         });
-        Platform.startup(test);
-        try {
-            test.get(15, TimeUnit.SECONDS);
-        } finally {
-            Platform.exit();
-        }
+        Platform.runLater(test);
+        test.get(15, TimeUnit.SECONDS);
     }
 }
