@@ -1,5 +1,6 @@
 package dk.xam.ghostty.vt.ffm;
 
+import com.google.gson.JsonParser;
 import dk.xam.ghostty.vt.ffm.generated.GhosttyString;
 import dk.xam.ghostty.vt.ffm.generated.GhosttyTerminalScrollViewport;
 import dk.xam.ghostty.vt.ffm.generated.GhosttyVt;
@@ -8,10 +9,12 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import java.lang.foreign.Arena;
+import java.lang.foreign.GroupLayout;
 import java.lang.foreign.MemorySegment;
 import java.nio.charset.StandardCharsets;
 
 import static dk.xam.ghostty.vt.ffm.generated.GhosttyVt.*;
+import static java.lang.foreign.MemoryLayout.PathElement.groupElement;
 import static java.lang.foreign.ValueLayout.*;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -103,8 +106,28 @@ class RawBindingsTest {
     }
 
     @Test
-    void typeManifestIsAvailable() {
-        String json = GhosttyVt.ghostty_type_json().reinterpret(Long.MAX_VALUE).getString(0);
-        assertTrue(json.contains("\"GhosttyRenderStateCursor\""));
+    void generatedLayoutsMatchNativeManifest() throws ReflectiveOperationException {
+        var manifest = JsonParser.parseString(ghostty_type_json().getString(0)).getAsJsonObject();
+        assertEquals(GhosttyVtPin.HEADER_VERSION, manifest.get("library_version").getAsString());
+        assertEquals(C_LONG.byteSize(), manifest.getAsJsonObject("abi").get("usize_size").getAsLong());
+        int checked = 0;
+        for (var entry : manifest.getAsJsonObject("types").entrySet()) {
+            var type = entry.getValue().getAsJsonObject();
+            if (!type.has("fields")) continue;
+            String name = entry.getKey();
+            Class<?> binding = Class.forName(GhosttyVt.class.getPackageName() + "." + name);
+            GroupLayout layout = (GroupLayout) binding.getMethod("layout").invoke(null);
+            assertEquals(type.get("size").getAsLong(), layout.byteSize(), name);
+            assertEquals(type.get("align").getAsLong(), layout.byteAlignment(), name);
+            for (var field : type.getAsJsonObject("fields").entrySet()) {
+                var member = groupElement(field.getKey());
+                var nativeField = field.getValue().getAsJsonObject();
+                String label = name + "." + field.getKey();
+                assertEquals(nativeField.get("offset").getAsLong(), layout.byteOffset(member), label);
+                assertEquals(nativeField.get("size").getAsLong(), layout.select(member).byteSize(), label);
+            }
+            checked++;
+        }
+        assertEquals(68, checked, "structs and unions in the pinned manifest");
     }
 }
