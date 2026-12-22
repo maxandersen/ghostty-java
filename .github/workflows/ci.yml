@@ -22,9 +22,18 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: '25' }
-      - name: Install minisign
+      - &install-minisign
+        name: Install minisign
         run: |
-          if [ "$RUNNER_OS" = macOS ]; then brew install minisign; else sudo apt-get update && sudo apt-get install -y minisign; fi
+          if [ "$RUNNER_OS" = macOS ]; then
+            cd "$RUNNER_TEMP"
+            curl -fsSL --retry 3 -o minisign.zip https://github.com/jedisct1/minisign/releases/download/2.0.1/minisign-2.0.1-macos.zip
+            echo "ee31659a00637be255009ebfe056a3cd99d7fce08bc4e48dfdabf7e89c95aea6  minisign.zip" | shasum -a 256 -c -
+            unzip -q minisign.zip minisign -d minisign-bin
+            echo "$RUNNER_TEMP/minisign-bin" >> "$GITHUB_PATH"
+          else
+            sudo apt-get update && sudo apt-get install -y minisign
+          fi
       - name: Install Zig (pinned sha256 + minisign, no third-party action)
         run: |
           zig_bin=$(REQUIRE_SIGNATURE=1 scripts/install-zig.sh)
@@ -117,9 +126,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: '25' }
-      - name: Install minisign
-        run: |
-          if [ "$RUNNER_OS" = macOS ]; then brew install minisign; else sudo apt-get update && sudo apt-get install -y minisign; fi
+      - *install-minisign
       - name: Install Zig (pinned sha256 + minisign, no third-party action)
         run: |
           zig_bin=$(REQUIRE_SIGNATURE=1 scripts/install-zig.sh)
