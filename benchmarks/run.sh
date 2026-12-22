@@ -13,11 +13,15 @@ for mod in core "$platform"; do
 done
 classes=$(mktemp -d)
 trap 'rm -rf "$classes"' EXIT
-javac -proc:none -cp "$cp" -d "$classes" benchmarks/{Replay,ScreenReplay}.java
+javac -proc:none -cp "$cp" -d "$classes" benchmarks/{Replay,ScreenReplay,FontCheck}.java
 main=Replay
 flags=(-Dglass.platform=Headless -Dprism.order=sw)
 engines="vt ours upstream"
 case ${1:-} in
+  --fonts)
+    shift
+    java --enable-native-access=ALL-UNNAMED "${flags[@]}" -cp "$cp:$classes" FontCheck "$@"
+    exit ;;
   --screen|--compare)
     main=ScreenReplay
     flags=(-Dprism.verbose=true)

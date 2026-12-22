@@ -22,6 +22,19 @@ Reuse the **same directory** for comparisons: timing and system activity
 vary. Batches end at 25 ms of quiet, except cat (32 KiB). Replay runs
 as fast as possible, not at the original wall-clock pace.
 
+## Font comparison
+
+```sh
+out=$(mktemp -d)
+sh ../valp/examples/font-test.sh | bash benchmarks/run.sh --fonts "$out" "JetBrainsMono Nerd Font Mono" 15
+```
+
+Compare the two 120×40 views at 1× and 2× snapshot scale. Use a fresh directory
+for each family and size. Check the resolved JavaFX font and cell metrics in the
+log. The runner appends a Powerline prompt and samples in the default width
+mode and DEC 2027 grapheme mode. The final Z should start in column 7 (one-based)
+in grapheme mode. A scaled snapshot tests geometry, not a physical display switch.
+
 ## On-screen comparison
 
 Run from the repository root with the same private captures as above:
