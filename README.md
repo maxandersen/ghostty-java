@@ -177,6 +177,36 @@ Option produces layout text by default on macOS. Use `new TerminalKeys(input, tr
 to treat it as terminal Alt. Ctrl+Alt on printable keys is reserved for AltGr text.
 JavaFX doesn't distinguish left/right modifiers or supply portable hardware scan codes.
 
+### Mouse input
+
+Use `view.mouse()` on the FX thread. It uses the grid from the last `view.refresh()`.
+Install handlers on the view, not the scene, so coordinates are local to the grid.
+Here the host reserves Shift for selection and scrolling history:
+
+```java
+var mouse = view.mouse();
+view.focusedProperty().addListener((_, _, focused) -> {
+    if (!focused) mouse.reset();
+});
+view.addEventHandler(MouseEvent.ANY, event -> {
+    var bytes = mouse.encode(event, event.isShiftDown());
+    if (bytes == null) return;  // leave to host selection or other handlers
+    if (bytes.length > 0) enqueueInput(bytes);
+    event.consume();
+});
+view.addEventHandler(ScrollEvent.SCROLL, event -> {
+    var bytes = mouse.encode(event, event.isShiftDown());
+    if (bytes == null) return;
+    if (bytes.length > 0) enqueueInput(bytes);
+    else view.refresh();  // local viewport scroll; can also schedule the next frame
+    event.consume();
+});
+```
+
+The press determines who owns the drag and release. A tracked application gets
+vertical wheel reports instead of local scrolling. Without tracking, wheel input
+moves the native viewport. The adapter does not implement selection itself.
+
 See the [replay benchmark](benchmarks/README.md) for a local GhosttyFX comparison and
 [renderer choices](docs/rendering.md) for the distinction between the VT and embedding APIs.
 The [TamboUI backend idea](docs/tamboui.md) is deferred, not a dependency.

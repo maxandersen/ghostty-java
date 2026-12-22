@@ -10,6 +10,11 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class TerminalViewTest {
+    private static String move(TerminalMouse mouse, int x, int y) {
+        var event = TerminalMouseTest.pointer(javafx.scene.input.MouseEvent.MOUSE_MOVED, x, y);
+        return new String(mouse.encode(event, false), java.nio.charset.StandardCharsets.UTF_8);
+    }
+
     @Test void redrawAndReattachWithoutLosingTerminalState() throws Exception {
         var test = new FutureTask<Void>(() -> {
             try (var terminal = GhosttyTerminal.create(12, 3)) {
@@ -29,9 +34,16 @@ class TerminalViewTest {
                     var after = view.snapshot(null, null).getPixelReader();
                     assertEquals(0xffc81e14, after.getArgb(1, 1));
                     assertEquals(0xff101010, after.getArgb(w / 2, h + h / 2));
+                    terminal.write("\033[?1003h\033[?1006h");
+                    var mouse = view.mouse();
+                    assertEquals("\033[<35;12;3M", move(mouse, 15 * w, 3 * h));
                     terminal.resize(16, 4);
                     view.refresh();
                     assertEquals(16 * w, view.snapshot(null, null).getWidth());
+                    assertEquals("\033[<35;16;4M", move(mouse, 15 * w, 3 * h));
+                    terminal.write("\033[?1016h");
+                    assertEquals("\033[<35;5;6M", move(mouse, 5, 6));
+                    assertEquals("\033[<35;6;6M", move(mouse, 6, 6));
                 }
                 assertFalse(terminal.isClosed());
                 terminal.write("\033[H\033[48;2;12;34;56m ");

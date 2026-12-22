@@ -25,10 +25,13 @@ public final class TerminalView extends Group implements AutoCloseable {
     private final Canvas canvas = new Canvas();
     private final Rectangle cursor = new Rectangle();
     private final RenderState state;
+    private final GhosttyTerminal terminal;
+    private TerminalMouse mouse;
     private final Font[] fonts = new Font[4];
     private final double width, height;
 
     public TerminalView(GhosttyTerminal terminal, Font font) {
+        this.terminal = terminal;
         var sample = new Text("M");
         sample.setFont(font);
         width = Math.ceil(sample.getLayoutBounds().getWidth());
@@ -53,6 +56,15 @@ public final class TerminalView extends Group implements AutoCloseable {
     public double cellWidth() { return width; }
     public double cellHeight() { return height; }
 
+    /** Lazily enable mouse encoding for hosts that forward pointer events. */
+    public TerminalMouse mouse() {
+        if (mouse == null) {
+            mouse = new TerminalMouse(terminal);
+            mouse.resize((int) canvas.getWidth(), (int) canvas.getHeight(), (int) width, (int) height);
+        }
+        return mouse;
+    }
+
     public void refresh() {
         state.update();
         var colors = state.colors();
@@ -60,6 +72,7 @@ public final class TerminalView extends Group implements AutoCloseable {
         if (canvas.getWidth() != w || canvas.getHeight() != h) {
             canvas.setWidth(w);
             canvas.setHeight(h);
+            if (mouse != null) mouse.resize((int) w, (int) h, (int) width, (int) height);
             state.forEachRow(row -> paint(row, colors));
         } else {
             state.forEachDirtyRow(row -> paint(row, colors));

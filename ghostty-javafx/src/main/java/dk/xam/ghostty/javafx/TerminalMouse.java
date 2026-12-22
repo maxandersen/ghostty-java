@@ -1,0 +1,128 @@
+package dk.xam.ghostty.javafx;
+
+import dk.xam.ghostty.vt.GhosttyTerminal;
+import dk.xam.ghostty.vt.TerminalInput;
+import dk.xam.ghostty.vt.TerminalInput.MouseAction;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
+import javafx.scene.input.ScrollEvent;
+
+import java.util.Arrays;
+import java.util.EnumSet;
+
+/**
+ * One per view. Pass view-local coordinates. Null leaves the event to the host;
+ * an empty array means handled locally. The caller consumes handled events.
+ */
+public final class TerminalMouse {
+    private static final byte[] LOCAL = new byte[0];
+    private final GhosttyTerminal terminal;
+    private final EnumSet<MouseButton> pressed = EnumSet.noneOf(MouseButton.class);
+    private int width, height, cellHeight;
+    private byte[] lastMotion;
+    private double remainder;
+    private boolean reporting;
+
+    TerminalMouse(GhosttyTerminal terminal) {
+        this.terminal = terminal;
+    }
+
+    void resize(int width, int height, int cellWidth, int cellHeight) {
+        terminal.input().setMouseGeometry(width, height, cellWidth, cellHeight);
+        this.width = width;
+        this.height = height;
+        this.cellHeight = cellHeight;
+        lastMotion = null;
+        remainder = 0;
+    }
+
+    /** Forget unfinished gestures on focus loss. */
+    public void reset() {
+        pressed.clear();
+        lastMotion = null;
+        remainder = 0;
+    }
+
+    /** The host can reserve a press for selection. Its drag and release stay local. */
+    public byte[] encode(MouseEvent event, boolean select) {
+        if (event.isConsumed()) return null;
+        var type = event.getEventType();
+        var button = event.getButton();
+        MouseAction action;
+        if (type == MouseEvent.MOUSE_PRESSED) {
+            pressed.remove(button);
+            if (select || !terminal.mouseTracking()) return null;
+            action = MouseAction.PRESS;
+        } else if (type == MouseEvent.MOUSE_RELEASED) {
+            if (!pressed.remove(button)) return null;
+            action = MouseAction.RELEASE;
+        } else if (type == MouseEvent.MOUSE_DRAGGED) {
+            if (button == MouseButton.NONE) {
+                if (event.isPrimaryButtonDown()) button = MouseButton.PRIMARY;
+                else if (event.isSecondaryButtonDown()) button = MouseButton.SECONDARY;
+                else if (event.isMiddleButtonDown()) button = MouseButton.MIDDLE;
+            }
+            if (!pressed.contains(button)) return null;
+            action = MouseAction.MOTION;
+        } else if (type == MouseEvent.MOUSE_MOVED) {
+            if (select || !terminal.mouseTracking()) return null;
+            action = MouseAction.MOTION;
+            button = MouseButton.NONE;
+        } else return null;
+
+        int id = switch (button) {
+            case PRIMARY -> 1;
+            case SECONDARY -> 2;
+            case MIDDLE -> 3;
+            default -> 0;
+        };
+        if (id == 0 && type != MouseEvent.MOUSE_MOVED) return null;
+        int mods = modifiers(event.isShiftDown(), event.isControlDown(), event.isAltDown(), event.isMetaDown());
+        var bytes = encode(action, id, mods, event.getX(), event.getY());
+        if (action == MouseAction.PRESS && bytes.length != 0) pressed.add(button);
+        // Compare reports, not cells: SGR pixel tracking must retain sub-cell moves.
+        if (action == MouseAction.MOTION && Arrays.equals(lastMotion, bytes)) return LOCAL;
+        lastMotion = action == MouseAction.MOTION ? bytes.clone() : null;
+        return bytes;
+    }
+
+    /** Scroll history unless the application requested tracking and the host allows it. */
+    public byte[] encode(ScrollEvent event, boolean forceHistory) {
+        if (event.isConsumed() || event.getEventType() != ScrollEvent.SCROLL || event.getDeltaY() == 0)
+            return null;
+        boolean report = !forceHistory && terminal.mouseTracking();
+        if (report != reporting) remainder = 0;
+        reporting = report;
+        double lines = event.getTextDeltaYUnits() == ScrollEvent.VerticalTextScrollUnits.LINES
+                ? event.getTextDeltaY() : event.getDeltaY() / cellHeight;
+        if (!Double.isFinite(lines)) return null;
+        remainder += lines;
+        int rows = (int) remainder;
+        remainder %= 1;
+        if (rows == 0) return LOCAL;
+        if (!report) {
+            terminal.scrollback().scrollBy(-(long) rows);
+            return LOCAL;
+        }
+        int mods = modifiers(event.isShiftDown(), event.isControlDown(), event.isAltDown(), event.isMetaDown());
+        var tick = encode(MouseAction.PRESS, rows > 0 ? 4 : 5, mods, event.getX(), event.getY());
+        lastMotion = null;
+        // Bound each synthesized wheel burst, including accelerated trackpad deltas.
+        int count = (int) Math.min(256, Math.abs((long) rows));
+        if (tick.length == 0 || count == 1) return tick;
+        var bytes = new byte[tick.length * count];
+        for (int i = 0; i < bytes.length; i += tick.length)
+            System.arraycopy(tick, 0, bytes, i, tick.length);
+        return bytes;
+    }
+
+    private byte[] encode(MouseAction action, int button, int mods, double x, double y) {
+        return terminal.input().encodeMouse(new TerminalInput.MouseEvent(action, button, mods,
+                (float) Math.clamp(x, 0, width - 1), (float) Math.clamp(y, 0, height - 1)));
+    }
+
+    private static int modifiers(boolean shift, boolean ctrl, boolean alt, boolean meta) {
+        return (shift ? TerminalInput.SHIFT : 0) | (ctrl ? TerminalInput.CTRL : 0)
+                | (alt ? TerminalInput.ALT : 0) | (meta ? TerminalInput.SUPER : 0);
+    }
+}

@@ -1,0 +1,89 @@
+package dk.xam.ghostty.javafx;
+
+import dk.xam.ghostty.vt.GhosttyTerminal;
+import javafx.event.EventType;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
+import javafx.scene.input.ScrollEvent;
+import org.junit.jupiter.api.Test;
+
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static javafx.scene.input.MouseEvent.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+class TerminalMouseTest {
+    static MouseEvent pointer(EventType<MouseEvent> type, double x, double y) {
+        return new MouseEvent(type, x, y, x, y,
+                type == MOUSE_MOVED ? MouseButton.NONE : MouseButton.PRIMARY, 1,
+                false, false, false, false, type == MOUSE_PRESSED || type == MOUSE_DRAGGED,
+                false, false, false, false, false, null);
+    }
+
+    private static ScrollEvent wheel(double lines) {
+        return new ScrollEvent(ScrollEvent.SCROLL, 15, 25, 15, 25,
+                false, false, false, false, false, false, 0, lines * 20, 0, lines * 20,
+                ScrollEvent.HorizontalTextScrollUnits.NONE, 0,
+                ScrollEvent.VerticalTextScrollUnits.LINES, lines, 0, null);
+    }
+
+    @Test void onlyReportedPressOwnsTheGesture() {
+        try (var t = GhosttyTerminal.create(8, 4)) {
+            var mouse = new TerminalMouse(t);
+            mouse.resize(80, 80, 10, 20);
+            var press = pointer(MOUSE_PRESSED, 15, 25);
+            var drag = pointer(MOUSE_DRAGGED, 25, 25);
+            var release = pointer(MOUSE_RELEASED, 110, -5);
+            assertNull(mouse.encode(press, false));
+            t.write("\033[?1002h\033[?1006h");
+            assertNull(mouse.encode(press, true));
+            assertNull(mouse.encode(drag, false));
+            assertNull(mouse.encode(release, false));
+            assertEquals("\033[<0;2;2M", new String(mouse.encode(press, false), UTF_8));
+            assertNull(mouse.encode(pointer(MOUSE_CLICKED, 15, 25), false));
+            assertEquals("\033[<32;3;2M", new String(mouse.encode(drag, false), UTF_8));
+            assertEquals(0, mouse.encode(pointer(MOUSE_DRAGGED, 27, 25), false).length);
+            assertEquals("\033[<0;8;1m", new String(mouse.encode(release, true), UTF_8));
+            mouse.encode(press, false);
+            mouse.reset();
+            assertNull(mouse.encode(release, false));
+        }
+    }
+
+    @Test void resizeUpdatesClickDragReleaseAndWheelTogether() {
+        try (var t = GhosttyTerminal.create(8, 4)) {
+            var mouse = new TerminalMouse(t);
+            mouse.resize(80, 80, 10, 20);
+            t.write("\033[?1002h\033[?1006h");
+            t.resize(16, 8);
+            mouse.resize(80, 80, 5, 10);
+            assertEquals("\033[<0;4;3M", new String(mouse.encode(pointer(MOUSE_PRESSED, 15, 25), false), UTF_8));
+            var drag = new MouseEvent(MOUSE_DRAGGED, 25, 25, 25, 25, MouseButton.NONE, 1,
+                    false, true, false, false, true, false, false, false, false, false, null);
+            assertEquals("\033[<48;6;3M", new String(mouse.encode(drag, false), UTF_8));
+            assertEquals("\033[<0;6;3m", new String(mouse.encode(pointer(MOUSE_RELEASED, 25, 25), false), UTF_8));
+            assertEquals("\033[<64;4;3M", new String(mouse.encode(wheel(1), false), UTF_8));
+        }
+    }
+
+    @Test void scrollHistoryOrReportWheelButNeverBoth() {
+        try (var t = GhosttyTerminal.create(8, 4)) {
+            var mouse = new TerminalMouse(t);
+            mouse.resize(80, 80, 10, 20);
+            t.write("row\r\n".repeat(20));
+            var history = t.scrollback();
+            long bottom = history.scrollbar().offset();
+            assertEquals(0, mouse.encode(wheel(2), false).length);
+            assertEquals(bottom - 2, history.scrollbar().offset());
+            t.write("\033[?1000h\033[?1006h");
+            assertEquals("\033[<64;2;2M".repeat(2), new String(mouse.encode(wheel(2), false), UTF_8));
+            assertEquals(0, mouse.encode(wheel(-0.5), false).length);
+            assertEquals("\033[<65;2;2M", new String(mouse.encode(wheel(-0.5), false), UTF_8));
+            assertEquals(bottom - 2, history.scrollbar().offset());
+            assertEquals(0, mouse.encode(wheel(-1), true).length);
+            assertEquals(bottom - 1, history.scrollbar().offset());
+            t.write("\033[?1000l");
+            assertEquals(0, mouse.encode(wheel(-1), false).length);
+            assertTrue(history.viewportAtBottom());
+        }
+    }
+}
