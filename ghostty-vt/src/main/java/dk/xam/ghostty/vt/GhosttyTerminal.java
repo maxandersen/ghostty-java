@@ -155,12 +155,16 @@ public final class GhosttyTerminal implements AutoCloseable {
         return state.holdStarted != 0 && System.nanoTime() - state.holdStarted < 1_000_000_000L;
     }
 
+    // A render snapshot contains the OSC 8 flag but the URI lives on the mutable grid.
+    long gridRevision;
+
     void enterMutating(String op) {
         enter();
         if (callbackDepth > 0) {
             lock.unlock();
             throw new IllegalStateException(op + "() called from inside a terminal callback; libghostty-vt is not reentrant");
         }
+        gridRevision++;
     }
 
     void exit() {
@@ -526,6 +530,7 @@ public final class GhosttyTerminal implements AutoCloseable {
     public void withNativeHandle(Consumer<MemorySegment> action) {
         enter();
         try {
+            gridRevision++;
             action.accept(handle);
         } finally {
             exit();

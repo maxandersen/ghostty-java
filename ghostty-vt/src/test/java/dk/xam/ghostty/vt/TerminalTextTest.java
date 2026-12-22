@@ -197,6 +197,13 @@ class TerminalTextTest {
         assertFalse(rs.row(0).cell(6).hasHyperlink());
         assertEquals("https://example.com", t.hyperlinkAt(0, 0).orElseThrow());
         assertTrue(t.hyperlinkAt(6, 0).isEmpty());
+        assertEquals("https://example.com", rs.hyperlinkAt(0, 0).orElseThrow());
+        t.write("\r\033]8;;https://other.example\007link\033]8;;\007");
+        assertTrue(rs.hyperlinkAt(0, 0).isEmpty());
+        rs.update();
+        assertEquals("https://other.example", rs.hyperlinkAt(0, 0).orElseThrow());
+        t.scrollback().scrollToTop();
+        assertTrue(rs.hyperlinkAt(0, 0).isEmpty());
     }
 
     @Test

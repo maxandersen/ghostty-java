@@ -61,6 +61,7 @@ public final class RenderState implements AutoCloseable {
     private MemorySegment cps;         // codepoint storage
 
     long generation;
+    private long gridRevision;
     private boolean closed;
     private boolean updated;
     private int cols, rows;
@@ -137,6 +138,7 @@ public final class RenderState implements AutoCloseable {
             terminal.enter();
             try {
                 if (respectHold && terminal.renderHeld()) return false;
+                gridRevision = terminal.gridRevision;
                 generation++; // invalidate views before native memory changes
                 resetCursors();
                 GhosttyException.check(ghostty_render_state_update(state, terminal.handle()), "ghostty_render_state_update");
@@ -275,6 +277,26 @@ public final class RenderState implements AutoCloseable {
         try {
             checkReadable();
             ImagePlacement.forEach(this, state, visitor);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * Resolve an OSC 8 target only if the live grid still corresponds to this capture.
+     * Empty after intervening output or scrolling, even if the label looks identical.
+     */
+    public java.util.Optional<String> hyperlinkAt(int column, int row) {
+        lock.lock();
+        try {
+            checkReadable();
+            terminal.enter();
+            try {
+                return gridRevision == terminal.gridRevision
+                        ? terminal.hyperlinkAt(column, row) : java.util.Optional.empty();
+            } finally {
+                terminal.exit();
+            }
         } finally {
             lock.unlock();
         }

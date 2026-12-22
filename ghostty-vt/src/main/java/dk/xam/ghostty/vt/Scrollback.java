@@ -48,6 +48,7 @@ public final class Scrollback {
             if (tag == GHOSTTY_TERMINAL_SCROLL_VIEWPORT_ROW()) GhosttyTerminalScrollViewportValue.row(v, value);
             else if (tag == GHOSTTY_TERMINAL_SCROLL_VIEWPORT_DELTA()) GhosttyTerminalScrollViewportValue.delta(v, value);
             else if (tag == GHOSTTY_TERMINAL_SCROLL_VIEWPORT_DELTA_PROMPT()) GhosttyTerminalScrollViewportValue.delta_prompt(v, value);
+            t.gridRevision++;
             GhosttyException.check(ghostty_terminal_scroll_viewport(t.handle(), sv), "ghostty_terminal_scroll_viewport");
         } finally {
             t.exit();
@@ -90,6 +91,7 @@ public final class Scrollback {
         try (Arena a = Arena.ofConfined()) {
             MemorySegment v = a.allocate(JAVA_LONG);
             v.set(JAVA_LONG, 0, lines < 0 ? -1L /* SIZE_MAX */ : lines);
+            t.gridRevision++;
             GhosttyException.check(ghostty_terminal_set(t.handle(), GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_LINES(), v),
                     "ghostty_terminal_set(SCROLLBACK_MAX_LINES)");
         } finally {
