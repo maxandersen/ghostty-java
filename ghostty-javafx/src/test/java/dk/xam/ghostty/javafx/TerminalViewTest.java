@@ -32,6 +32,30 @@ class TerminalViewTest {
         Platform.enterNestedEventLoop(pause);
     }
 
+    @Test void appleColorEmojiJoinsRegionalIndicatorsInsideOneWideCell() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeTrue(Font.getFamilies().contains("Apple Color Emoji"));
+        var test = new FutureTask<Void>(() -> {
+            try (var t = GhosttyTerminal.create(8, 3)) {
+                t.setDefaultColors(0xffffff, 0);
+                t.write("\033[?2027h🇩🇰");
+                try (var view = new TerminalView(t, Font.font("Monospaced", 18))) {
+                    var px = view.snapshot(null, null).getPixelReader();
+                    int red = 0;
+                    for (int y = 0; y < view.cellHeight(); y++) {
+                        for (int x = 0; x < view.cellWidth() * 2; x++) {
+                            var color = px.getColor(x, y);
+                            if (color.getRed() > 0.5 && color.getGreen() < 0.35) red++;
+                        }
+                    }
+                    assertTrue(red > 10, "expected a red flag rather than two boxed letters");
+                }
+            }
+            return null;
+        });
+        Platform.runLater(test);
+        test.get(10, TimeUnit.SECONDS);
+    }
+
     @Test void zoomKeepsTheNextGlyphCursorAndMouseOnTheNativeGrid() throws Exception {
         var test = new FutureTask<Void>(() -> {
             try (var t = GhosttyTerminal.create(24, 3)) {

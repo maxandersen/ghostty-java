@@ -29,6 +29,7 @@ public final class TerminalView extends Group implements AutoCloseable {
     private final GhosttyTerminal terminal;
     private TerminalMouse mouse;
     private AnimationTimer retry;
+    private EmojiGlyphs emoji;
     private final Font[] fonts = new Font[4];
     private double width, height;
     private boolean fontChanged;
@@ -164,8 +165,7 @@ public final class TerminalView extends Group implements AutoCloseable {
             if (cell.hasText()) {
                 var text = cell.text();
                 g.setFill(rgb(fg));
-                if (text.length() != 1 || text.charAt(0) < '─'
-                        || !CellGraphics.draw(g, text.charAt(0), x, y, size, height)) {
+                if (!drawSpecial(text, x, y, size)) {
                     g.setFont(fonts[flags & (CellStyle.BOLD | CellStyle.ITALIC)]);
                     g.fillText(text, x, y + height / 2, size);
                 }
@@ -180,6 +180,16 @@ public final class TerminalView extends Group implements AutoCloseable {
         });
     }
 
+    private boolean drawSpecial(String text, double x, double y, double size) {
+        if (text.length() == 1) return text.charAt(0) >= '─'
+                && CellGraphics.draw(canvas.getGraphicsContext2D(), text.charAt(0), x, y, size, height);
+        int first = text.codePointAt(0);
+        if (text.length() == Character.charCount(first) || !Character.isEmoji(first)
+                || text.indexOf('\uFE0E') >= 0) return false;
+        if (emoji == null) emoji = new EmojiGlyphs();
+        return emoji.draw(canvas.getGraphicsContext2D(), text, x, y, size, height);
+    }
+
     private int lastRgb = -1;
     private Color lastColor;
 
@@ -192,6 +202,7 @@ public final class TerminalView extends Group implements AutoCloseable {
     @Override public void close() {
         stopRetry();
         if (mouse != null) mouse.reset();
+        emoji = null;
         state.close();
         canvas.setWidth(0);
         canvas.setHeight(0);
