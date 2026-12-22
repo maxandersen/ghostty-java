@@ -30,29 +30,36 @@ public final class TerminalView extends Group implements AutoCloseable {
     private TerminalMouse mouse;
     private AnimationTimer retry;
     private final Font[] fonts = new Font[4];
-    private final double width, height;
+    private double width, height;
+    private boolean fontChanged;
 
     public TerminalView(GhosttyTerminal terminal, Font font) {
         this.terminal = terminal;
-        var sample = new Text("M");
-        sample.setFont(font);
-        width = Math.ceil(sample.getLayoutBounds().getWidth());
-        height = Math.ceil(sample.getLayoutBounds().getHeight());
-        fonts[0] = font;
-        fonts[1] = Font.font(font.getFamily(), FontWeight.BOLD, font.getSize());
-        fonts[2] = Font.font(font.getFamily(), FontPosture.ITALIC, font.getSize());
-        fonts[3] = Font.font(font.getFamily(), FontWeight.BOLD, FontPosture.ITALIC, font.getSize());
         canvas.getGraphicsContext2D().setTextBaseline(VPos.CENTER);
-        cursor.setWidth(width);
         cursor.setHeight(2);
         getChildren().addAll(canvas, cursor);
         state = terminal.createRenderState();
         try {
-            refresh();
+            setFont(font);
         } catch (RuntimeException | Error failure) {
             state.close();
             throw failure;
         }
+    }
+
+    /** Remeasure and repaint the current grid. The host still owns PTY and grid resizing. */
+    public void setFont(Font font) {
+        if (font.equals(fonts[0])) return;
+        var sample = new Text("M");
+        sample.setFont(font);
+        width = Math.max(1, Math.round(sample.getLayoutBounds().getWidth()));
+        height = Math.max(1, Math.round(sample.getLayoutBounds().getHeight()));
+        fonts[0] = font;
+        fonts[1] = Font.font(font.getFamily(), FontWeight.BOLD, font.getSize());
+        fonts[2] = Font.font(font.getFamily(), FontPosture.ITALIC, font.getSize());
+        fonts[3] = Font.font(font.getFamily(), FontWeight.BOLD, FontPosture.ITALIC, font.getSize());
+        fontChanged = true;
+        refresh();
     }
 
     public double cellWidth() { return width; }
@@ -105,7 +112,9 @@ public final class TerminalView extends Group implements AutoCloseable {
         stopRetry();
         var colors = state.colors();
         double w = width * state.columns(), h = height * state.rows();
-        if (canvas.getWidth() != w || canvas.getHeight() != h) {
+        if (fontChanged || canvas.getWidth() != w || canvas.getHeight() != h) {
+            fontChanged = false;
+            cursor.setWidth(width);
             canvas.setWidth(w);
             canvas.setHeight(h);
             if (mouse != null) mouse.resize((int) w, (int) h, (int) width, (int) height);

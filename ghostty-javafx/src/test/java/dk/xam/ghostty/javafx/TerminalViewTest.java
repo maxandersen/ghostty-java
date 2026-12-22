@@ -32,6 +32,47 @@ class TerminalViewTest {
         Platform.enterNestedEventLoop(pause);
     }
 
+    @Test void zoomKeepsTheNextGlyphCursorAndMouseOnTheNativeGrid() throws Exception {
+        var test = new FutureTask<Void>(() -> {
+            try (var t = GhosttyTerminal.create(24, 3)) {
+                t.setDefaultColors(0xffffff, 0);
+                t.setDefaultCursorColor(0x00ff00);
+                t.write("\033[?2027h\033[?1003h\033[?1006h");
+                t.write("e\u0301界👩‍💻🇩🇰👍🏾\uE0B0");
+                assertEquals(10, t.cursorX());
+                t.write("\033[48;2;255;0;0mX\033[0m");
+                assertEquals(11, t.cursorX());
+                try (var view = new TerminalView(t, Font.font("Monospaced", 15))) {
+                    var mouse = view.mouse();
+                    for (int points : new int[]{15, 23, 12}) {
+                        view.setFont(Font.font("Monospaced", points));
+                        int w = (int) view.cellWidth(), h = (int) view.cellHeight();
+                        for (double scale : new double[]{1, 2}) {
+                            var params = new SnapshotParameters();
+                            params.setTransform(new Scale(scale, scale));
+                            var image = view.snapshot(params, null);
+                            var px = image.getPixelReader();
+                            int cw = (int) (w * scale), ch = (int) (h * scale);
+                            assertEquals(cw * 24, image.getWidth());
+                            // Scaled canvas snapshots interpolate at pixel boundaries.
+                            assertEquals(0xffff0000, px.getArgb(10 * cw + 1, 0), "marker background");
+                            assertEquals(0xff00ff00, px.getArgb(11 * cw + 1, ch - 1), "cursor start");
+                            assertEquals(0xff000000, px.getArgb(12 * cw + 1, ch - 1), "cursor end");
+                            boolean ink = false;
+                            for (int y = 0; y < ch; y++) for (int x = 10 * cw; x < 11 * cw; x++)
+                                ink |= (px.getArgb(x, y) & 0x00ffff) != 0;
+                            assertTrue(ink, "missing X");
+                        }
+                        assertEquals("\033[<35;12;1M", move(mouse, 11 * w, 0));
+                    }
+                }
+            }
+            return null;
+        });
+        Platform.runLater(test);
+        test.get(10, TimeUnit.SECONDS);
+    }
+
     @Test void separatorsAndBoxRulesFillTheirCellsWithoutFontSupport() throws Exception {
         var test = new FutureTask<Void>(() -> {
             try (var t = GhosttyTerminal.create(8, 4)) {
