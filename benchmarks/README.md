@@ -1,0 +1,125 @@
+# Terminal replay benchmark
+
+From the repository root, stage the host native library, then build with
+`mvn -Pjavafx package`. Requires JDK 25, JavaFX 27 (base/graphics/controls)
+and GhosttyFX 0.1.237 (core and platform) in the local Maven repository.
+The runner defaults to macOS ARM; see FX_CLASSIFIER, GHOSTTYFX_PLATFORM
+and M2_REPO in run.sh. Capture uses Python 3.11+, Vim, btop, cat and Pi.
+If the Pi launcher depends on HOME, set PI_CLI_JS to the absolute path
+to Pi's installed dist/cli.js before capture. The model is a loopback SSE
+stub streaming Markdown and Java, not a live LLM. No Pi extensions or tools.
+
+```sh
+traces=$(mktemp -d)
+python3 benchmarks/capture.py "$traces"
+bash benchmarks/run.sh "$traces" 3
+ENGINES=no-links bash benchmarks/run.sh "$traces" 3
+```
+
+Keep captures private and outside git. They may include host information.
+A capture is a sequence of big-endian 32-bit lengths and PTY output bytes.
+Reuse the **same directory** for comparisons: timing and system activity
+vary. Batches end at 25 ms of quiet, except cat (32 KiB). Replay runs
+as fast as possible, not at the original wall-clock pace.
+
+## On-screen comparison
+
+Run from the repository root with the same private captures as above:
+
+```sh
+bash benchmarks/run.sh --compare "$traces"
+bash benchmarks/run.sh --screen "$traces" 3
+```
+
+**Compare** plays ghostty-javafx on the left, GhosttyFX on the right, in
+one window at about ten batches per second. Space pauses/resumes, Right
+advances one batch, N skips to the next trace, R restarts it, Esc closes.
+The last batch stays visible for 1.5 seconds. This is a visual check, not
+a benchmark. It uses both native libraries in one process. The repeated
+four-pane Pi stress case is only in the timed run.
+
+**Screen** uses a fresh JVM and visible stage for each renderer, with the
+normal Prism pipeline. Keep the window visible and on the same display.
+Check the logged initialized pipeline, cell size and scale match. There
+are two warmup passes per case and no snapshots. Four panes share the
+same window, each scaled to half size but still drawing 120×40 cells.
+Resize changes the terminal grid, not the OS window. Esc aborts the run.
+Set ENGINES="upstream ours" to reverse the order.
+
+One input batch is submitted per AnimationTimer callback. Median and p95
+are milliseconds between callback timestamps, including the interval
+after the last batch. Pulses/s is **not** presented FPS or GPU time.
+over25ms counts intervals over 25 ms. submit, alloc and cpu use the same
+units as below. Use several runs for comparisons: display scheduling, other
+windows, GC and background work can all affect cadence.
+
+Local Metal run (M4 Pro, 1× output, Menlo 16, 10×19 cells, three passes):
+four Pi panes sustained 100 vs 69 pulses/s (ours vs upstream), p95
+10.77 vs 20.67 ms. Single-pane cases were near 100 pulses/s on both,
+but our Vim and btop p95 intervals were longer (14.93 and 15.77 ms vs
+10.77 and 10.82 ms). Not a substitute for interactive Valp testing.
+
+## Headless measurements
+
+One JVM per engine. 120×40, Menlo 16, JavaFX headless software Prism.
+Check the printed cell dimensions match before comparing (10×19 here).
+GhosttyFX adds its 10 px scrollbar. Split snapshots four independent
+120×40 Pi panes sequentially. Resize alternates 96×30 and 120×40 on
+Vim batches, without asking Vim to reflow. These are isolated view costs,
+not Valp layout, live PTY, input latency, vsync, GPU or VRAM measurements.
+
+The benchmark alone uses reflection on the pinned GhosttyFX jar to invoke
+writeToTerminal and redraw directly, bypassing its PTY queue and timers.
+Our view uses write and refresh. Each batch gets one synchronous JavaFX
+snapshot per pane. The check rejects a blank final screen, not visual
+differences: default themes, text decorations, cursor, links and feature
+coverage differ. no-links clears GhosttyFX's default link matchers.
+vt is just GhosttyTerminal.write (and resize where applicable), without FX.
+
+Three warmup passes, then the requested number of measured passes per case.
+RIS and a snapshot precede each pass outside timing. submit is median ms
+for feeding the batch and submitting drawing commands; alloc is mean bytes
+allocated on that thread in that interval, excluding snapshot and native
+allocations. median and p95 include snapshot. cpu is mean process CPU ms
+per batch, including rendering and background threads. MiB/s divides total
+input by total elapsed batch time. Close measures mean create, feed, snapshot
+and dispose time; retained counts weakly reachable targets still alive after
+four GC requests. Thread count and Java heap deltas are noisy diagnostics,
+not proof of native cleanup. Compare repeated JVM runs before drawing
+conclusions about small differences.
+
+## Local baseline
+
+Apple M4 Pro, Temurin 25.0.3, Pi 1.10.0, Vim 9.1, btop 1.4.8, three
+measured passes. One local run; not a performance guarantee.
+
+```text
+vt pi      0x0 n=180 submit=0.030 alloc=32 median=0.031 p95=0.035 cpu=0.028 MiB/s=133.72
+vt vim     0x0 n=129 submit=0.009 alloc=32 median=0.009 p95=0.019 cpu=0.014 MiB/s=200.60
+vt btop    0x0 n=114 submit=0.025 alloc=32 median=0.026 p95=0.027 cpu=0.040 MiB/s=449.44
+vt cat     0x0 n=60 submit=0.048 alloc=32 median=0.049 p95=0.069 cpu=0.049 MiB/s=613.08
+vt split   0x0 n=180 submit=0.111 alloc=37 median=0.111 p95=0.123 cpu=0.076 MiB/s=156.64
+vt resize  0x0 n=129 submit=0.021 alloc=32 median=0.021 p95=0.036 cpu=0.044 MiB/s=71.30
+vt close ms=0.19 retained=0/50 threads=+0 heapKiB=+0
+ours pi      10x19 n=180 submit=0.275 alloc=22001 median=6.287 p95=6.779 cpu=5.785 MiB/s=0.66
+ours vim     10x19 n=129 submit=0.313 alloc=22767 median=6.859 p95=7.398 cpu=4.160 MiB/s=0.38
+ours btop    10x19 n=114 submit=0.592 alloc=706266 median=11.568 p95=12.715 cpu=11.633 MiB/s=1.02
+ours cat     10x19 n=60 submit=0.345 alloc=20424 median=7.402 p95=7.697 cpu=7.702 MiB/s=4.04
+ours split   10x19 n=180 submit=1.052 alloc=91217 median=25.492 p95=26.990 cpu=17.536 MiB/s=0.67
+ours resize  10x19 n=129 submit=0.423 alloc=47558 median=7.674 p95=11.458 cpu=8.799 MiB/s=0.19
+ours close ms=9.49 retained=0/50 threads=+0 heapKiB=+12
+upstream pi      10x19 n=180 submit=2.036 alloc=6612605 median=10.764 p95=12.334 cpu=10.983 MiB/s=0.27
+upstream vim     10x19 n=129 submit=0.562 alloc=1127554 median=7.429 p95=7.759 cpu=7.670 MiB/s=0.21
+upstream btop    10x19 n=114 submit=2.440 alloc=5962087 median=13.544 p95=14.227 cpu=13.300 MiB/s=0.87
+upstream cat     10x19 n=60 submit=1.232 alloc=1152236 median=8.586 p95=10.968 cpu=14.758 MiB/s=3.38
+upstream split   10x19 n=180 submit=8.310 alloc=26693214 median=44.926 p95=50.539 cpu=44.825 MiB/s=0.26
+upstream resize  10x19 n=129 submit=1.313 alloc=2506550 median=7.022 p95=9.614 cpu=7.557 MiB/s=0.22
+upstream close ms=12.30 retained=0/50 threads=+0 heapKiB=+16
+no-links pi      10x19 n=180 submit=1.677 alloc=5659584 median=10.680 p95=11.835 cpu=10.676 MiB/s=0.28
+no-links vim     10x19 n=129 submit=0.442 alloc=955768 median=7.299 p95=7.704 cpu=7.573 MiB/s=0.21
+no-links btop    10x19 n=114 submit=1.980 alloc=5134089 median=13.080 p95=13.624 cpu=12.856 MiB/s=0.90
+no-links cat     10x19 n=60 submit=1.116 alloc=973089 median=8.609 p95=11.168 cpu=15.234 MiB/s=3.39
+no-links split   10x19 n=180 submit=6.681 alloc=22814402 median=43.345 p95=47.693 cpu=42.678 MiB/s=0.27
+no-links resize  10x19 n=129 submit=0.955 alloc=2129107 median=6.652 p95=9.028 cpu=7.130 MiB/s=0.23
+no-links close ms=12.86 retained=0/50 threads=+0 heapKiB=+15
+```
