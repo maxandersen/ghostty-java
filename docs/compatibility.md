@@ -10,7 +10,7 @@
 | linux-aarch64 | ✔ | ✔ 72 tests + smoke | glibc ≥ 2.28 | GitHub `ubuntu-24.04-arm` + smoke in `rockylinux:8` container |
 | windows-x86_64 | ✔ cross-compiled DLL | ✘ **unsupported** | — | generated layouts are LP64 (see below) |
 
-CI run with all of the above: https://github.com/maxandersen/ghostty-vt-java/actions/runs/43278548345
+CI run with all of the above: https://github.com/maxandersen/ghostty-java/actions/runs/43278548345
 
 Reproducibility: Linux binaries are byte-identical whether built natively on the CI runners or
 cross-compiled on macOS (linux-x86_64 `4459d3cc…`, linux-aarch64 `073bc49a…`). macOS binaries

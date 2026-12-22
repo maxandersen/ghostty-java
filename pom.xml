@@ -10,10 +10,10 @@
   <version>0.1.0-SNAPSHOT</version>
   <packaging>pom</packaging>
 
-  <name>ghostty-vt-java (parent)</name>
+  <name>ghostty-java (parent)</name>
   <description>Standalone, UI-independent Java (FFM) bindings for libghostty-vt.
     Independent project; not affiliated with or endorsed by the Ghostty project.</description>
-  <url>https://github.com/maxandersen/ghostty-vt-java</url>
+  <url>https://github.com/maxandersen/ghostty-java</url>
 
   <licenses>
     <license>

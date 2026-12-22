@@ -25,7 +25,7 @@ Date: 2026-11-12 · Version 0.1.0-SNAPSHOT · Primary platform: macOS 26.0.1 / A
 | M1 minimal end-to-end library | **Done** (exit criteria met on osx-aarch64) |
 | M2 host integration & rendering | **Done for the wrapped subset**; remaining callbacks are raw-only |
 | M3 Kitty graphics & animation | **Done** (no-UI fixture tests; PNG needs a host decoder — raw API) |
-| M4 portable release | **Partial**: 4 of 5 platforms verified in CI (https://github.com/maxandersen/ghostty-vt-java/actions/runs/43278548345); Windows and Central release outstanding |
+| M4 portable release | **Partial**: 4 of 5 platforms verified in CI (https://github.com/maxandersen/ghostty-java/actions/runs/43278548345); Windows and Central release outstanding |
 
 ### Implemented (with tests)
 
@@ -131,9 +131,9 @@ concatenation: 222 B/cell; `Enum.values()` cloning: 32 B/cell); both fixed and g
     selects the library build). Upstream warns checkouts and tarballs are not the same; for
     1.0.1 they produced identical binaries here.
 
-## CI (GitHub Actions, private repo maxandersen/ghostty-vt-java)
+## CI (GitHub Actions, maxandersen/ghostty-java)
 
-Run https://github.com/maxandersen/ghostty-vt-java/actions/runs/43278548345: all 6 jobs green.
+Run https://github.com/maxandersen/ghostty-java/actions/runs/43278548345: all 6 jobs green.
 
 | Job | Result |
 |---|---|
