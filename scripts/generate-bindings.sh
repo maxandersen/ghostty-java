@@ -42,13 +42,23 @@ echo "Including $(wc -l < "$WORK/includes.txt" | tr -d ' ') ghostty symbols"
 grep -v "Impl (type Declared" "$WORK/warnings.txt" || true
 
 # 3. Route symbol resolution through the project's explicit, verified loader instead of
-#    jextract's default loaderLookup(). This is the only post-processing step.
+#    jextract's default loaderLookup().
 perl -0pi -e 's/SymbolLookup\.loaderLookup\(\)\s*\.or\(Linker\.nativeLinker\(\)\.defaultLookup\(\)\);/dk.xam.ghostty.vt.ffm.GhosttyLibrary.symbolLookup();/g' \
   "$WORK/out/$PKG_DIR"/*.java
 if ! grep -q "GhosttyLibrary.symbolLookup()" "$WORK/out/$PKG_DIR"/*.java; then
   echo "post-processing failed: SYMBOL_LOOKUP pattern not found (jextract output changed?)" >&2
   exit 1
 fi
+
+# The pin uses size_t, (u)intptr_t and fixed-width integers, never plain C long.
+# Keep jextract's LP64 alias but select the JVM's size_t layout (also 64-bit on LLP64).
+if find "$INC/ghostty" -name '*.h' -print0 | xargs -0 perl -0pe 's{/\*.*?\*/}{}gs; s{//[^\n]*}{}g' | grep -w long; then
+  echo "C long in public API: review LLP64 bindings before regenerating" >&2
+  exit 1
+fi
+shared="$WORK/out/$PKG_DIR/GhosttyVt\$shared.java"
+perl -pi -e 's/(C_LONG = .*canonicalLayouts\(\)\.get\()"long"/${1}"size_t"/' "$shared"
+grep -q 'C_LONG = .*get("size_t")' "$shared"
 
 # 4. Provenance file next to the sources.
 cat > "$WORK/out/$PKG_DIR/package-info.java" <<JAVA
@@ -65,7 +75,7 @@ cat > "$WORK/out/$PKG_DIR/package-info.java" <<JAVA
  *
  * <p>These bindings are intentionally unsafe: they mirror the C API one-to-one, perform
  * no lifetime checks and report errors as raw {@code GhosttyResult} ints. Layouts are
- * generated for LP64 targets (macOS/Linux, 64-bit); see docs/compatibility.md.
+ * shared across macOS/Linux LP64 and Windows x64 LLP64 (C_LONG denotes size_t); see docs/compatibility.md.
  */
 package $PKG;
 JAVA

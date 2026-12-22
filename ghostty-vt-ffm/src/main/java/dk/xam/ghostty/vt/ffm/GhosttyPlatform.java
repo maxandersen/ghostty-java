@@ -47,12 +47,9 @@ public record GhosttyPlatform(String os, String arch) {
         };
     }
 
-    /**
-     * Whether the generated bindings' layouts are valid here. They are generated on an LP64
-     * target (64-bit macOS/Linux). Windows (LLP64) needs its own generation; see
-     * docs/compatibility.md.
-     */
+    /** Whether the generated bindings support this JVM's ABI; see docs/compatibility.md. */
     public boolean bindingsLayoutCompatible() {
+        if ("windows".equals(os)) return "x86_64".equals(arch);
         return ("osx".equals(os) || "linux".equals(os)) && ("aarch64".equals(arch) || "x86_64".equals(arch));
     }
 
