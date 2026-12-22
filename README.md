@@ -185,6 +185,32 @@ Only the regular face sets cell dimensions. Zoom repaints the existing terminal;
 the host still resizes the terminal and PTY. Common box rules and solid Powerline
 separators are drawn on the grid, independent of the installed font.
 
+#### Grid styling
+
+For breathing room *around* a terminal, put the view in a JavaFX `StackPane`
+and apply `-fx-padding` to that wrapper. The view itself is a fixed-grid
+`Group`, not a resizable `Region`. For spacing *inside* the grid, use a
+stylesheet on the scene or the same declarations in `view.setStyle(...)`:
+
+```css
+.terminal-frame { -fx-padding: 8px 12px; }
+.terminal-view {
+    -gt-cell-width-adjust: 1px;
+    -gt-cell-height-adjust: 4px;
+    -gt-baseline-offset: -1px;
+    -gt-decoration-thickness: 2px;
+    -gt-underline-offset: -1px;
+    -gt-cursor-thickness: 3px;
+    -gt-box-thickness: 1px;
+}
+```
+
+Widths and heights are adjustments to the font measurement, rounded to whole
+logical pixels. Positive offsets move down. Decoration thickness controls
+underline, overline and strike. Cursor thickness applies to bars and underlines.
+Box thickness defaults to automatic (0). Apply CSS before measuring the grid
+for the PTY; the host must subtract its own padding and resize on metric changes.
+
 Grapheme widths and glyph rendering are independent. Before feeding output, use
 `terminal.setDefaultMode(TerminalMode.GRAPHEME_CLUSTER, true)` to cluster joined
 emoji by default. Applications can still switch DEC 2027 off.

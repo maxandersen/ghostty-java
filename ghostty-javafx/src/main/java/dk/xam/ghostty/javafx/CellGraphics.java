@@ -7,7 +7,7 @@ import javafx.scene.shape.StrokeLineCap;
 final class CellGraphics {
     private static final int LEFT = 1, RIGHT = 2, UP = 4, DOWN = 8;
 
-    static boolean draw(GraphicsContext g, char c, double x, double y, double w, double h) {
+    static boolean draw(GraphicsContext g, char c, double x, double y, double w, double h, double thickness) {
         if (c == '\uE0B0' || c == '\uE0B2') {
             boolean right = c == '\uE0B0';
             double base = right ? x : x + w;
@@ -35,9 +35,9 @@ final class CellGraphics {
             default -> 0;
         };
         if (edges == 0) return false;
-        double thickness = Math.max(1, Math.round(h / 18));
         if ("━┃┏┓┗┛┣┫┳┻╋".indexOf(c) >= 0) thickness *= 2;
-        double cx = x + Math.floor(w / 2), cy = y + Math.floor(h / 2);
+        thickness = Math.min(thickness, Math.min(w, h));
+        double cx = x + Math.floor((w - thickness + 1) / 2), cy = y + Math.floor((h - thickness + 1) / 2);
         if (c >= '╭' && c <= '╰') {
             g.setStroke(g.getFill());
             g.setLineWidth(thickness);

@@ -32,6 +32,52 @@ class TerminalViewTest {
         Platform.enterNestedEventLoop(pause);
     }
 
+    @Test void cssReflowsTheGridAndKeepsCursorAndMouseAligned() throws Exception {
+        var test = new FutureTask<Void>(() -> {
+            Platform.setImplicitExit(false);
+            var stage = new javafx.stage.Stage();
+            try (var t = GhosttyTerminal.create(8, 3)) {
+                t.setDefaultColors(0xffffff, 0);
+                t.setDefaultCursorColor(0x00ff00);
+                t.write("\033[?1003h\033[?1006h\033[4m \033[0m\033[6 q");
+                try (var view = new TerminalView(t, Font.font("Monospaced", 16))) {
+                    var mouse = view.mouse();
+                    var root = new javafx.scene.layout.StackPane(view);
+                    stage.setScene(new javafx.scene.Scene(root));
+                    stage.show();
+                    stage.requestFocus();
+                    view.requestFocus();
+                    waitForTicks(80);
+                    int w = (int) view.cellWidth(), h = (int) view.cellHeight();
+                    view.setStyle("-gt-cell-width-adjust: 3px; -gt-cell-height-adjust: 5px;"
+                            + "-gt-cursor-thickness: 4px; -gt-decoration-thickness: 2px; -gt-underline-offset: -2px;");
+                    root.applyCss();
+                    root.layout();
+                    assertEquals(w + 3, view.cellWidth());
+                    assertEquals(h + 5, view.cellHeight());
+                    var image = view.snapshot(null, null);
+                    assertEquals(8 * (w + 3), image.getWidth());
+                    var px = image.getPixelReader();
+                    assertEquals(0xff00ff00, px.getArgb(w + 6, 1));
+                    assertEquals(0xff000000, px.getArgb(w + 7, 1));
+                    assertEquals(0xffffffff, px.getArgb(1, h));
+                    assertEquals(0xffffffff, px.getArgb(1, h + 1));
+                    assertEquals("\033[<35;5;3M", move(mouse, (w+3)*4, (h+5)*2));
+                    view.setStyle("");
+                    root.applyCss();
+                    root.layout();
+                    assertEquals(w, view.cellWidth());
+                    assertEquals(h, view.cellHeight());
+                }
+            } finally {
+                stage.close();
+            }
+            return null;
+        });
+        Platform.runLater(test);
+        test.get(10, TimeUnit.SECONDS);
+    }
+
     @Test void nerdFontStylesStayInTheRequestedFamily() {
         var family = "JetBrainsMono Nerd Font Mono";
         org.junit.jupiter.api.Assumptions.assumeTrue(Font.getFontNames(family).containsAll(java.util.List.of(

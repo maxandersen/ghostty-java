@@ -14,6 +14,10 @@ import javafx.animation.AnimationTimer;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
 import javafx.application.Platform;
+import javafx.css.CssMetaData;
+import javafx.css.SimpleStyleableDoubleProperty;
+import javafx.css.Styleable;
+import javafx.css.StyleablePropertyFactory;
 import javafx.geometry.VPos;
 import javafx.scene.input.Clipboard;
 import javafx.scene.Group;
@@ -26,6 +30,7 @@ import javafx.scene.text.Text;
 import javafx.util.Duration;
 
 import java.util.BitSet;
+import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.DoubleFunction;
@@ -36,6 +41,53 @@ import java.util.function.Predicate;
  * after writes or resizes. Closing this view releases only its render state and canvas.
  */
 public final class TerminalView extends Group implements AutoCloseable {
+    private static final StyleablePropertyFactory<TerminalView> CSS =
+            new StyleablePropertyFactory<>(Group.getClassCssMetaData());
+    private static final CssMetaData<TerminalView, Number> CELL_WIDTH_ADJUST =
+            CSS.createSizeCssMetaData("-gt-cell-width-adjust", v -> v.widthAdjust, 0);
+    private static final CssMetaData<TerminalView, Number> CELL_HEIGHT_ADJUST =
+            CSS.createSizeCssMetaData("-gt-cell-height-adjust", v -> v.heightAdjust, 0);
+    private static final CssMetaData<TerminalView, Number> BASELINE_OFFSET =
+            CSS.createSizeCssMetaData("-gt-baseline-offset", v -> v.baselineOffset, 0);
+    private static final CssMetaData<TerminalView, Number> CURSOR_THICKNESS =
+            CSS.createSizeCssMetaData("-gt-cursor-thickness", v -> v.cursorThickness, 2);
+    private static final CssMetaData<TerminalView, Number> DECORATION_THICKNESS =
+            CSS.createSizeCssMetaData("-gt-decoration-thickness", v -> v.decorationThickness, 1);
+    private static final CssMetaData<TerminalView, Number> UNDERLINE_OFFSET =
+            CSS.createSizeCssMetaData("-gt-underline-offset", v -> v.underlineOffset, 0);
+    private static final CssMetaData<TerminalView, Number> BOX_THICKNESS =
+            CSS.createSizeCssMetaData("-gt-box-thickness", v -> v.boxThickness, 0);
+
+    public static List<CssMetaData<? extends Styleable, ?>> getClassCssMetaData() {
+        return CSS.getCssMetaData();
+    }
+
+    @Override public List<CssMetaData<? extends Styleable, ?>> getCssMetaData() {
+        return getClassCssMetaData();
+    }
+
+    private final SimpleStyleableDoubleProperty widthAdjust = metric(CELL_WIDTH_ADJUST);
+    private final SimpleStyleableDoubleProperty heightAdjust = metric(CELL_HEIGHT_ADJUST);
+    private final SimpleStyleableDoubleProperty baselineOffset = metric(BASELINE_OFFSET);
+    private final SimpleStyleableDoubleProperty cursorThickness = metric(CURSOR_THICKNESS);
+    private final SimpleStyleableDoubleProperty decorationThickness = metric(DECORATION_THICKNESS);
+    private final SimpleStyleableDoubleProperty underlineOffset = metric(UNDERLINE_OFFSET);
+    private final SimpleStyleableDoubleProperty boxThickness = metric(BOX_THICKNESS);
+
+    private SimpleStyleableDoubleProperty metric(CssMetaData<TerminalView, Number> key) {
+        return new SimpleStyleableDoubleProperty(key, this, key.getProperty(), key.getInitialValue(this).doubleValue()) {
+            @Override protected void invalidated() {
+                updateMetrics();
+                requestLayout();
+            }
+        };
+    }
+
+    @Override protected void layoutChildren() {
+        if (repaintAll && !state.isClosed() && !terminal.isClosed()) refresh();
+        super.layoutChildren();
+    }
+
     private final Canvas canvas = new Canvas();
     private final Rectangle cursor = new Rectangle();
     private final Text cursorGlyph = new Text();
@@ -52,7 +104,8 @@ public final class TerminalView extends Group implements AutoCloseable {
     private EmojiRenderer emoji;
     private TerminalFonts fonts;
     private DoubleFunction<TerminalFonts> fontResolver;
-    private double width, height;
+    private double fontWidth, fontHeight;
+    private double width, height, textY, lineWidth, cursorWidth, underlineY, ruleWidth;
     private boolean repaintAll;
     private record PasteTarget(Consumer<byte[]> send, Predicate<String> confirmUnsafe) {}
     private PasteTarget pasteTarget;
@@ -120,6 +173,7 @@ public final class TerminalView extends Group implements AutoCloseable {
     /** Resolve all faces on the FX thread at construction and on zoom, never during paint. */
     public TerminalView(GhosttyTerminal terminal, double size, DoubleFunction<TerminalFonts> fontResolver) {
         this.terminal = terminal;
+        getStyleClass().add("terminal-view");
         this.fontResolver = fontResolver;
         canvas.getGraphicsContext2D().setTextBaseline(VPos.CENTER);
         cursor.setStrokeType(javafx.scene.shape.StrokeType.INSIDE);
@@ -159,11 +213,22 @@ public final class TerminalView extends Group implements AutoCloseable {
         var font = resolved.regular();
         var sample = new Text("M");
         sample.setFont(font);
-        width = Math.max(1, Math.round(sample.getLayoutBounds().getWidth()));
-        height = Math.max(1, Math.round(sample.getLayoutBounds().getHeight()));
+        fontWidth = sample.getLayoutBounds().getWidth();
+        fontHeight = sample.getLayoutBounds().getHeight();
         fonts = resolved;
-        repaintAll = true;
+        updateMetrics();
         refresh();
+    }
+
+    private void updateMetrics() {
+        width = Math.max(1, Math.round(fontWidth + widthAdjust.get()));
+        height = Math.max(1, Math.round(fontHeight + heightAdjust.get()));
+        textY = height / 2 + baselineOffset.get();
+        cursorWidth = Math.max(1, Math.round(cursorThickness.get()));
+        lineWidth = Math.clamp(Math.round(decorationThickness.get()), 1, height);
+        underlineY = Math.clamp(height - lineWidth - 1 + Math.round(underlineOffset.get()), 0, height - lineWidth);
+        ruleWidth = Math.max(1, Math.round(boxThickness.get() > 0 ? boxThickness.get() : height / 18));
+        repaintAll = true;
     }
 
     public double cellWidth() { return width; }
@@ -297,8 +362,8 @@ public final class TerminalView extends Group implements AutoCloseable {
         double span = cell.width() == CellWidth.WIDE ? width * 2 : width;
         cursor.setFill(hollow ? Color.TRANSPARENT : color);
         cursor.setStroke(hollow ? color : null);
-        cursor.setWidth(style == CursorStyle.BAR ? Math.min(2, width) : span);
-        cursor.setHeight(style == CursorStyle.UNDERLINE ? Math.min(2, height) : height);
+        cursor.setWidth(style == CursorStyle.BAR ? Math.min(cursorWidth, width) : span);
+        cursor.setHeight(style == CursorStyle.UNDERLINE ? Math.min(cursorWidth, height) : height);
         cursor.setX(x);
         cursor.setY(y + height - cursor.getHeight());
         if (style == CursorStyle.BLOCK && !cell.text().isEmpty() && !cell.style().invisible()
@@ -309,7 +374,7 @@ public final class TerminalView extends Group implements AutoCloseable {
             cursorGlyph.setFill(rgb(colors.background() == colors.cursor().orElse(colors.foreground())
                     ? colors.foreground() : colors.background()));
             cursorGlyph.setX(x);
-            cursorGlyph.setY(y + height / 2);
+            cursorGlyph.setY(y + textY);
             glyphClip.setX(x);
             glyphClip.setY(y);
             glyphClip.setWidth(span);
@@ -323,6 +388,14 @@ public final class TerminalView extends Group implements AutoCloseable {
         int index = row.index();
         blinkingRows.clear(index);
         double y = index * height;
+        // Tighter spacing or a shifted baseline must not leave ink in an adjacent dirty row.
+        boolean clip = height < Math.round(fontHeight) || baselineOffset.get() != 0;
+        if (clip) {
+            g.save();
+            g.beginPath();
+            g.rect(0, y, canvas.getWidth(), height);
+            g.clip();
+        }
         g.setFill(rgb(colors.background()));
         g.fillRect(0, y, canvas.getWidth(), height);
         row.forEachCell(cell -> {
@@ -362,20 +435,21 @@ public final class TerminalView extends Group implements AutoCloseable {
                     g.setFill(rgb(fg));
                     if (!drawSpecial(text, x, y, size)) {
                         g.setFont(fonts.forStyle(flags));
-                        g.fillText(text, x, y + height / 2, size);
+                        g.fillText(text, x, y + textY, size);
                     }
                 }
             }
             if ((flags & (CellStyle.STRIKETHROUGH | CellStyle.OVERLINE)) != 0) {
                 g.setFill(rgb(fg));
-                if ((flags & CellStyle.STRIKETHROUGH) != 0) g.fillRect(x, y + Math.floor(height / 2), size, 1);
-                if ((flags & CellStyle.OVERLINE) != 0) g.fillRect(x, y, size, 1);
+                if ((flags & CellStyle.STRIKETHROUGH) != 0) g.fillRect(x, y + Math.min(Math.floor(height / 2), height - lineWidth), size, lineWidth);
+                if ((flags & CellStyle.OVERLINE) != 0) g.fillRect(x, y, size, lineWidth);
             }
             var underline = CellStyle.underline(flags);
             if (underline != Underline.NONE)
                 paintUnderline(underline, cell.style().underlineColor(), fg, x, y, size);
             if (blinking && blinkOff) g.setGlobalAlpha(1);
         });
+        if (clip) g.restore();
     }
 
     private void paintUnderline(Underline underline, TerminalColor ink, int fg, double x, double y, double size) {
@@ -386,21 +460,22 @@ public final class TerminalView extends Group implements AutoCloseable {
             case TerminalColor.Rgb c -> c.packed();
         };
         g.setFill(rgb(color));
-        double base = y + height - 2;
+        double base = y + underlineY;
         switch (underline) {
-            case SINGLE -> g.fillRect(x, base, size, 1);
+            case SINGLE -> g.fillRect(x, base, size, lineWidth);
             case DOUBLE -> {
-                g.fillRect(x, base, size, 1);
-                if (height >= 4) g.fillRect(x, base - 2, size, 1);
+                g.fillRect(x, base, size, lineWidth);
+                if (underlineY >= lineWidth + 1) g.fillRect(x, base - lineWidth - 1, size, lineWidth);
             }
             case DOTTED, DASHED -> {
                 int length = underline == Underline.DOTTED ? 1 : 4;
                 for (double i = 0; i < size; i += length + 2)
-                    g.fillRect(x + i, base, Math.min(length, size - i), 1);
+                    g.fillRect(x + i, base, Math.min(length, size - i), lineWidth);
             }
             case CURLY -> {
                 for (int i = 0; i < size; i++)
-                    g.fillRect(x + i, base - (Math.abs((int)(x + i) % 4 - 2) - 1), 1, 1);
+                    g.fillRect(x + i, Math.clamp(base + 1 - Math.abs((int)(x + i) % 4 - 2),
+                            y, y + height - lineWidth), 1, lineWidth);
             }
             case NONE -> {}
         }
@@ -408,7 +483,7 @@ public final class TerminalView extends Group implements AutoCloseable {
 
     private boolean drawSpecial(String text, double x, double y, double size) {
         if (text.length() == 1) return text.charAt(0) >= '─'
-                && CellGraphics.draw(canvas.getGraphicsContext2D(), text.charAt(0), x, y, size, height);
+                && CellGraphics.draw(canvas.getGraphicsContext2D(), text.charAt(0), x, y, size, height, ruleWidth);
         if (emoji == null) return false;
         int first = text.codePointAt(0);
         if (text.length() == Character.charCount(first) || !Character.isEmoji(first)
