@@ -1,5 +1,3 @@
-# NOTE: written and syntax-reviewed locally but NOT yet executed on GitHub Actions.
-# See IMPLEMENTATION_STATUS.md for what was verified where.
 name: ci
 
 on:
@@ -37,7 +35,7 @@ jobs:
       - name: Build libghostty-vt offline (reproducible, stripped, baseline CPU)
         run: scripts/build-native.sh
       - name: Build + test (mvn install, so examples can resolve the artifacts)
-        run: mvn -B install
+        run: mvn -B -Pjavafx install
       - name: Smoke test the packaged natives
         run: mvn -B -q -pl examples/smoke exec:exec
       - name: Linux binary must not need a glibc newer than linux.glibc.min

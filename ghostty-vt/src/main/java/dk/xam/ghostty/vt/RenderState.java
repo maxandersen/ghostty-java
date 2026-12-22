@@ -499,9 +499,15 @@ public final class RenderState implements AutoCloseable {
         return bytes;
     }
 
+    private static final String[] ASCII = new String[128];
+    static {
+        for (int i = 0; i < ASCII.length; i++) ASCII[i] = Character.toString(i);
+    }
+
     String graphemeString() {
         int n = graphemeUtf8();
         if (n == 0) return "";
+        if (n == 1) return ASCII[Byte.toUnsignedInt(bytes.get(JAVA_BYTE, 0))];
         return new String(bytes.asSlice(0, n).toArray(JAVA_BYTE), StandardCharsets.UTF_8);
     }
 

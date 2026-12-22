@@ -22,11 +22,11 @@ class InputTest {
     void keysFollowTerminalModes() {
         try (GhosttyTerminal t = GhosttyTerminal.create(80, 24)) {
             TerminalInput in = t.input();
-            assertEquals("\u0003", s(in.encodeKey(KeyEvent.press(GHOSTTY_KEY_C(), TerminalInput.CTRL, null, 'c'))));
+            assertEquals("\u0003", s(in.encodeKey(TerminalInput.letter('c', TerminalInput.CTRL))));
             assertEquals("a", s(in.encodeKey(KeyEvent.press(GHOSTTY_KEY_A(), 0, "a", 'a'))));
             assertEquals("\u001b[A", s(in.encodeKey(KeyEvent.press(GHOSTTY_KEY_ARROW_UP(), 0, null, 0))));
             t.write("\u001b[?1h"); // DECCKM application cursor keys
-            assertEquals("\u001bOA", s(in.encodeKey(KeyEvent.press(GHOSTTY_KEY_ARROW_UP(), 0, null, 0))));
+            assertEquals("\u001bOA", s(in.encodeKey(TerminalInput.Key.ARROW_UP.press(0))));
             t.write("\u001b[>1u"); // kitty keyboard: disambiguate
             assertEquals("\u001b[99;5u", s(in.encodeKey(KeyEvent.press(GHOSTTY_KEY_C(), TerminalInput.CTRL, null, 'c'))));
             assertEquals(0, in.encodeKey(new KeyEvent(GHOSTTY_KEY_A(), TerminalInput.KeyAction.RELEASE, 0, null, 'a')).length);

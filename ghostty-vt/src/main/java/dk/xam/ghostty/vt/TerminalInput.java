@@ -29,6 +29,36 @@ public final class TerminalInput {
     public static final int SHIFT = GHOSTTY_MODS_SHIFT(), CTRL = GHOSTTY_MODS_CTRL(), ALT = GHOSTTY_MODS_ALT(),
             SUPER = GHOSTTY_MODS_SUPER(), CAPS_LOCK = GHOSTTY_MODS_CAPS_LOCK(), NUM_LOCK = GHOSTTY_MODS_NUM_LOCK();
 
+    /** Physical keys for hosts that don't use the generated bindings. */
+    public enum Key {
+        ENTER(GHOSTTY_KEY_ENTER()),
+        BACKSPACE(GHOSTTY_KEY_BACKSPACE()),
+        TAB(GHOSTTY_KEY_TAB()),
+        ESCAPE(GHOSTTY_KEY_ESCAPE()),
+        HOME(GHOSTTY_KEY_HOME()),
+        END(GHOSTTY_KEY_END()),
+        DELETE(GHOSTTY_KEY_DELETE()),
+        INSERT(GHOSTTY_KEY_INSERT()),
+        PAGE_UP(GHOSTTY_KEY_PAGE_UP()),
+        PAGE_DOWN(GHOSTTY_KEY_PAGE_DOWN()),
+        ARROW_UP(GHOSTTY_KEY_ARROW_UP()),
+        ARROW_DOWN(GHOSTTY_KEY_ARROW_DOWN()),
+        ARROW_LEFT(GHOSTTY_KEY_ARROW_LEFT()),
+        ARROW_RIGHT(GHOSTTY_KEY_ARROW_RIGHT());
+
+        private final int code;
+        Key(int code) { this.code = code; }
+
+        public KeyEvent press(int mods) {
+            return KeyEvent.press(code, mods, null, 0);
+        }
+    }
+
+    public static KeyEvent letter(char lowerCase, int mods) {
+        if (lowerCase < 'a' || lowerCase > 'z') throw new IllegalArgumentException("Expected a-z");
+        return KeyEvent.press(GHOSTTY_KEY_A() + lowerCase - 'a', mods, null, lowerCase);
+    }
+
     public enum KeyAction { RELEASE, PRESS, REPEAT }
 
     public enum MouseAction { PRESS, RELEASE, MOTION }

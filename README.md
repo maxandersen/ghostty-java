@@ -1,4 +1,9 @@
-# ghostty-vt-java
+# Ghostty for Java
+
+The default build is headless. An optional [JavaFX output view](#javafx-output-view)
+uses this same public API without a PTY or a dependency on GhosttyFX.
+
+## Headless terminal
 
 Java 25 (FFM) bindings for [libghostty-vt](https://github.com/ghostty-org/ghostty/tree/vt-1.0.1/include/ghostty/vt),
 Ghostty's terminal-emulation core: feed it bytes, get a screen.
@@ -114,6 +119,38 @@ version, OS/arch and the native-access flag. Never downloads anything.
 | windows-x86_64 | not supported yet (LP64-only generated layouts) |
 
 See [docs/compatibility.md](docs/compatibility.md).
+
+## JavaFX output view
+
+Build or stage the host native library as described below, then from the repository root:
+
+```sh
+mvn -Pjavafx install
+mvn -Pjavafx -pl examples/javafx-playback exec:exec
+# Render the bundled sample without a display, or append a path to a raw ANSI byte stream.
+mvn -Pjavafx -pl examples/javafx-playback exec:exec -Dexample.args=--png
+# Output: examples/javafx-playback/target/terminal.png
+```
+
+The example shows the final 80×24 screen, not a timed replay or an interactive shell.
+A recording must contain only the output bytes; an asciinema JSON file is not a raw stream.
+In a JavaFX app, supply your own terminal and refresh after each batch of output:
+
+```java
+var view = new TerminalView(terminal, Font.font("Monospaced", 16));
+terminal.write(bytes);
+view.refresh();  // FX thread; uses dirty rows after the initial paint
+view.close();    // when removing the view; the caller still owns terminal
+```
+
+The view paints text, basic SGR styles and an underline cursor. It follows the terminal's
+grid, not the window size. Hosts can use `TerminalKeys.encode(terminal.input(), event)` for
+basic shell input (typed text, navigation and Ctrl+letter); null means unhandled.
+Full keyboard protocols, selection, IME, images, blink, full style coverage and
+font fallback tuning are outside this first baseline. Use one active renderer per terminal.
+See the [replay benchmark](benchmarks/README.md) for a local GhosttyFX comparison and
+[renderer choices](docs/rendering.md) for the distinction between the VT and embedding APIs.
+The [TamboUI backend idea](docs/tamboui.md) is deferred, not a dependency.
 
 ## Build from source
 

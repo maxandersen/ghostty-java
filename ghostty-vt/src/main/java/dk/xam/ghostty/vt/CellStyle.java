@@ -34,6 +34,11 @@ public record CellStyle(TerminalColor foreground, TerminalColor background, Term
     public boolean overline() { return (flags & OVERLINE) != 0; }
 
     public Underline underline() {
+        return underline(flags);
+    }
+
+    /** Decode underline without allocating an owned style for a borrowed cell. */
+    public static Underline underline(int flags) {
         return Underline.of((flags & UNDERLINE_MASK) >> UNDERLINE_SHIFT);
     }
 

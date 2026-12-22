@@ -1,0 +1,132 @@
+package dk.xam.ghostty.javafx;
+
+import dk.xam.ghostty.vt.CellStyle;
+import dk.xam.ghostty.vt.CellWidth;
+import dk.xam.ghostty.vt.GhosttyTerminal;
+import dk.xam.ghostty.vt.RenderColors;
+import dk.xam.ghostty.vt.RenderState;
+import dk.xam.ghostty.vt.TerminalRow;
+import dk.xam.ghostty.vt.Underline;
+import javafx.geometry.VPos;
+import javafx.scene.Group;
+import javafx.scene.canvas.Canvas;
+import javafx.scene.paint.Color;
+import javafx.scene.shape.Rectangle;
+import javafx.scene.text.Font;
+import javafx.scene.text.FontPosture;
+import javafx.scene.text.FontWeight;
+import javafx.scene.text.Text;
+
+/**
+ * Fixed-grid output view. The host owns the terminal and calls refresh on the FX thread
+ * after writes or resizes. Closing this view releases only its render state and canvas.
+ */
+public final class TerminalView extends Group implements AutoCloseable {
+    private final Canvas canvas = new Canvas();
+    private final Rectangle cursor = new Rectangle();
+    private final RenderState state;
+    private final Font[] fonts = new Font[4];
+    private final double width, height;
+
+    public TerminalView(GhosttyTerminal terminal, Font font) {
+        var sample = new Text("M");
+        sample.setFont(font);
+        width = Math.ceil(sample.getLayoutBounds().getWidth());
+        height = Math.ceil(sample.getLayoutBounds().getHeight());
+        fonts[0] = font;
+        fonts[1] = Font.font(font.getFamily(), FontWeight.BOLD, font.getSize());
+        fonts[2] = Font.font(font.getFamily(), FontPosture.ITALIC, font.getSize());
+        fonts[3] = Font.font(font.getFamily(), FontWeight.BOLD, FontPosture.ITALIC, font.getSize());
+        canvas.getGraphicsContext2D().setTextBaseline(VPos.CENTER);
+        cursor.setWidth(width);
+        cursor.setHeight(2);
+        getChildren().addAll(canvas, cursor);
+        state = terminal.createRenderState();
+        try {
+            refresh();
+        } catch (RuntimeException | Error failure) {
+            state.close();
+            throw failure;
+        }
+    }
+
+    public double cellWidth() { return width; }
+    public double cellHeight() { return height; }
+
+    public void refresh() {
+        state.update();
+        var colors = state.colors();
+        double w = width * state.columns(), h = height * state.rows();
+        if (canvas.getWidth() != w || canvas.getHeight() != h) {
+            canvas.setWidth(w);
+            canvas.setHeight(h);
+            state.forEachRow(row -> paint(row, colors));
+        } else {
+            state.forEachDirtyRow(row -> paint(row, colors));
+        }
+        // Keep the cursor out of the text layer: cursor-only moves need not dirty the old row.
+        var position = state.cursor();
+        cursor.setVisible(position.visible() && position.inViewport());
+        if (cursor.isVisible()) {
+            cursor.setFill(rgb(colors.cursor().orElse(colors.foreground())));
+            cursor.setX(position.x() * width);
+            cursor.setY((position.y() + 1) * height - cursor.getHeight());
+        }
+        state.clean();
+    }
+
+    private void paint(TerminalRow row, RenderColors colors) {
+        var g = canvas.getGraphicsContext2D();
+        double y = row.index() * height;
+        g.setFill(rgb(colors.background()));
+        g.fillRect(0, y, canvas.getWidth(), height);
+        row.forEachCell(cell -> {
+            var span = cell.width();
+            if (span == CellWidth.SPACER_TAIL || span == CellWidth.SPACER_HEAD) return;
+            int flags = cell.styleFlags();
+            double x = cell.column() * width;
+            double size = span == CellWidth.WIDE ? 2 * width : width;
+            int fg = cell.foregroundRgb(), bg = cell.backgroundRgb();
+            if (fg < 0) fg = colors.foreground();
+            if (bg < 0) bg = colors.background();
+            if ((flags & CellStyle.INVERSE) != 0) {
+                int swap = fg;
+                fg = bg;
+                bg = swap;
+            }
+            if (bg != colors.background()) {
+                g.setFill(rgb(bg));
+                g.fillRect(x, y, size, height);
+            }
+            if ((flags & CellStyle.INVISIBLE) != 0) return;
+            if (cell.hasText()) {
+                g.setFont(fonts[flags & (CellStyle.BOLD | CellStyle.ITALIC)]);
+                g.setFill(rgb(fg));
+                g.fillText(cell.text(), x, y + height / 2, size);
+            }
+            boolean underline = CellStyle.underline(flags) != Underline.NONE;
+            boolean strike = (flags & CellStyle.STRIKETHROUGH) != 0;
+            if (underline || strike) {
+                g.setFill(rgb(fg));
+                if (underline) g.fillRect(x, y + height - 2, size, 1);
+                if (strike) g.fillRect(x, y + Math.floor(height / 2), size, 1);
+            }
+        });
+    }
+
+    private int lastRgb = -1;
+    private Color lastColor;
+
+    private Color rgb(int value) {
+        if (lastRgb == value) return lastColor;
+        lastRgb = value;
+        return lastColor = Color.rgb((value >> 16) & 255, (value >> 8) & 255, value & 255);
+    }
+
+    @Override public void close() {
+        state.close();
+        canvas.setWidth(0);
+        canvas.setHeight(0);
+        getChildren().clear();
+    }
+}

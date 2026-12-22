@@ -118,6 +118,13 @@
 
   <profiles>
     <profile>
+      <id>javafx</id>
+      <modules>
+        <module>ghostty-javafx</module>
+        <module>examples/javafx-playback</module>
+      </modules>
+    </profile>
+    <profile>
       <!-- mvn -Prelease verify: attach sources + javadoc jars (Maven Central requirement). -->
       <id>release</id>
       <build>
