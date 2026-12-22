@@ -17,16 +17,25 @@ public final class EmojiRenderer {
     private static final Font FONT = emojiFont();
     private final LinkedHashMap<String, WritableImage> images = new LinkedHashMap<>();
 
-    private EmojiRenderer() {}
+    private final boolean supported;
+
+    private EmojiRenderer() {
+        var sample = FONT == null ? null : shape("👩‍💻");
+        supported = sample != null;
+        if (supported) images.put("👩‍💻", sample);
+    }
+
+    /** Whether the warm-up sequence produced a single color glyph. Other sequences may fall back. */
+    public boolean isSupported() {
+        return supported;
+    }
 
     /**
      * Initialize Java2D and rasterize a sample up front. May run on a worker before
      * JavaFX startup. Once published, share across views on the FX thread only.
      */
     public static EmojiRenderer create() {
-        var renderer = new EmojiRenderer();
-        if (FONT != null) renderer.images.put("👩‍💻", shape("👩‍💻"));
-        return renderer;
+        return new EmojiRenderer();
     }
 
     private static Font emojiFont() {
@@ -38,7 +47,7 @@ public final class EmojiRenderer {
     }
 
     boolean draw(GraphicsContext g, String text, double x, double y, double w, double h) {
-        if (FONT == null) return false;
+        if (!supported) return false;
         var image = images.get(text);
         if (image == null) {
             if (images.containsKey(text)) return false;

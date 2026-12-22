@@ -165,9 +165,11 @@ JDK font shaper once at startup (optionally on a worker), then share it:
 ```java
 var emoji = EmojiRenderer.create(); // warm up before the first frame
 // On the FX thread:
-view.setEmojiRenderer(emoji);
+if (emoji.isSupported()) view.setEmojiRenderer(emoji);
 ```
 
+The probe checks for a single color glyph for 👩‍💻, not just an installed font.
+A negative result keeps JavaFX text even if the renderer is attached.
 The renderer caches up to 128 sequences across its views. New sequences are
 shaped synchronously on the FX thread. Unsupported or monochrome results use
 JavaFX text. Pass null to detach; the cache can be collected once all references

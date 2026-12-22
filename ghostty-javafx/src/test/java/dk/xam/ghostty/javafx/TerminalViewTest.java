@@ -40,7 +40,9 @@ class TerminalViewTest {
                 t.write("\033[?2027h🇩🇰");
                 try (var view = new TerminalView(t, Font.font("Monospaced", 18))) {
                     var original = view.snapshot(null, null);
-                    view.setEmojiRenderer(EmojiRenderer.create());
+                    var emoji = EmojiRenderer.create();
+                    assertTrue(emoji.isSupported());
+                    view.setEmojiRenderer(emoji);
                     var px = view.snapshot(null, null).getPixelReader();
                     int red = 0;
                     for (int y = 0; y < view.cellHeight(); y++) {
