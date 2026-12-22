@@ -12,10 +12,22 @@ import java.awt.image.DataBufferInt;
 import java.util.LinkedHashMap;
 
 /** JavaFX can split a single emoji cluster into multiple independently scaled glyphs. */
-final class EmojiGlyphs {
+public final class EmojiRenderer {
     private static final FontRenderContext CONTEXT = new FontRenderContext(null, true, true);
     private static final Font FONT = emojiFont();
     private final LinkedHashMap<String, WritableImage> images = new LinkedHashMap<>();
+
+    private EmojiRenderer() {}
+
+    /**
+     * Initialize Java2D and rasterize a sample up front. May run on a worker before
+     * JavaFX startup. Once published, share across views on the FX thread only.
+     */
+    public static EmojiRenderer create() {
+        var renderer = new EmojiRenderer();
+        if (FONT != null) renderer.images.put("👩‍💻", shape("👩‍💻"));
+        return renderer;
+    }
 
     private static Font emojiFont() {
         for (String family : new String[]{"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji"}) {

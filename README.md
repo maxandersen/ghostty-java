@@ -149,6 +149,30 @@ The view paints text, basic SGR styles and an underline cursor. It follows the t
 grid, not the window size. Use one active renderer per terminal. IME,
 images, blink, full style coverage and font fallback tuning are outside this baseline.
 
+### Fonts and emoji
+
+`view.setFont(font)` remeasures the grid and repaints without replacing the terminal.
+The host still resizes the terminal and PTY. Common box rules and solid Powerline
+separators are drawn on the grid, independent of the installed font.
+
+Grapheme widths and glyph rendering are independent. Before feeding output, use
+`terminal.setDefaultMode(TerminalMode.GRAPHEME_CLUSTER, true)` to cluster joined
+emoji by default. Applications can still switch DEC 2027 off.
+
+JavaFX text is the default. For compound color emoji, explicitly initialize the
+JDK font shaper once at startup (optionally on a worker), then share it:
+
+```java
+var emoji = EmojiRenderer.create(); // warm up before the first frame
+// On the FX thread:
+view.setEmojiRenderer(emoji);
+```
+
+The renderer caches up to 128 sequences across its views. New sequences are
+shaped synchronously on the FX thread. Unsupported or monochrome results use
+JavaFX text. Pass null to detach; the cache can be collected once all references
+are dropped. Color support depends on installed fonts and the JDK.
+
 ### Keyboard input
 
 Keep one `TerminalKeys` per view. Route events **after** host shortcuts, only while the

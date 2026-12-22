@@ -28,6 +28,7 @@ public class FontCheck {
             System.out.println(Replay.font);
             for (var engine : new String[]{"ours", "upstream"}) {
                 try (var pane = new Replay.Pane(engine)) {
+                    if (pane.ours != null) pane.ours.setEmojiRenderer(dk.xam.ghostty.javafx.EmojiRenderer.create());
                     pane.feed(bytes);
                     System.out.printf("%s: %dx%d cells%n", engine, pane.cw, pane.ch);
                     for (int scale : new int[]{1, 2}) {

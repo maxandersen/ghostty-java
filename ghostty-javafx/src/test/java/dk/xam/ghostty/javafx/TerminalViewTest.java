@@ -39,6 +39,8 @@ class TerminalViewTest {
                 t.setDefaultColors(0xffffff, 0);
                 t.write("\033[?2027h🇩🇰");
                 try (var view = new TerminalView(t, Font.font("Monospaced", 18))) {
+                    var original = view.snapshot(null, null);
+                    view.setEmojiRenderer(EmojiRenderer.create());
                     var px = view.snapshot(null, null).getPixelReader();
                     int red = 0;
                     for (int y = 0; y < view.cellHeight(); y++) {
@@ -48,6 +50,11 @@ class TerminalViewTest {
                         }
                     }
                     assertTrue(red > 10, "expected a red flag rather than two boxed letters");
+                    view.setEmojiRenderer(null);
+                    var restored = view.snapshot(null, null).getPixelReader();
+                    for (int y = 0; y < view.cellHeight(); y++)
+                        for (int x = 0; x < view.cellWidth() * 2; x++)
+                            assertEquals(original.getPixelReader().getArgb(x, y), restored.getArgb(x, y));
                 }
             }
             return null;

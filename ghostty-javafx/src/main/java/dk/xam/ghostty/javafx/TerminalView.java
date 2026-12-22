@@ -29,10 +29,18 @@ public final class TerminalView extends Group implements AutoCloseable {
     private final GhosttyTerminal terminal;
     private TerminalMouse mouse;
     private AnimationTimer retry;
-    private EmojiGlyphs emoji;
+    private EmojiRenderer emoji;
     private final Font[] fonts = new Font[4];
     private double width, height;
-    private boolean fontChanged;
+    private boolean repaintAll;
+
+    /** Opt into shared color emoji shaping, or pass null to restore JavaFX text. */
+    public void setEmojiRenderer(EmojiRenderer renderer) {
+        if (emoji == renderer) return;
+        emoji = renderer;
+        repaintAll = true;
+        refresh();
+    }
 
     public TerminalView(GhosttyTerminal terminal, Font font) {
         this.terminal = terminal;
@@ -59,7 +67,7 @@ public final class TerminalView extends Group implements AutoCloseable {
         fonts[1] = Font.font(font.getFamily(), FontWeight.BOLD, font.getSize());
         fonts[2] = Font.font(font.getFamily(), FontPosture.ITALIC, font.getSize());
         fonts[3] = Font.font(font.getFamily(), FontWeight.BOLD, FontPosture.ITALIC, font.getSize());
-        fontChanged = true;
+        repaintAll = true;
         refresh();
     }
 
@@ -113,8 +121,8 @@ public final class TerminalView extends Group implements AutoCloseable {
         stopRetry();
         var colors = state.colors();
         double w = width * state.columns(), h = height * state.rows();
-        if (fontChanged || canvas.getWidth() != w || canvas.getHeight() != h) {
-            fontChanged = false;
+        if (repaintAll || canvas.getWidth() != w || canvas.getHeight() != h) {
+            repaintAll = false;
             cursor.setWidth(width);
             canvas.setWidth(w);
             canvas.setHeight(h);
@@ -183,10 +191,10 @@ public final class TerminalView extends Group implements AutoCloseable {
     private boolean drawSpecial(String text, double x, double y, double size) {
         if (text.length() == 1) return text.charAt(0) >= '─'
                 && CellGraphics.draw(canvas.getGraphicsContext2D(), text.charAt(0), x, y, size, height);
+        if (emoji == null) return false;
         int first = text.codePointAt(0);
         if (text.length() == Character.charCount(first) || !Character.isEmoji(first)
                 || text.indexOf('\uFE0E') >= 0) return false;
-        if (emoji == null) emoji = new EmojiGlyphs();
         return emoji.draw(canvas.getGraphicsContext2D(), text, x, y, size, height);
     }
 
