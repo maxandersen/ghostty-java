@@ -68,7 +68,10 @@ public final class TerminalInput {
         F21(GHOSTTY_KEY_F21()),
         F22(GHOSTTY_KEY_F22()),
         F23(GHOSTTY_KEY_F23()),
-        F24(GHOSTTY_KEY_F24());
+        F24(GHOSTTY_KEY_F24()),
+        SHIFT_LEFT(GHOSTTY_KEY_SHIFT_LEFT()),
+        CONTROL_LEFT(GHOSTTY_KEY_CONTROL_LEFT()),
+        ALT_LEFT(GHOSTTY_KEY_ALT_LEFT());
 
         private final int code;
         Key(int code) { this.code = code; }
@@ -81,6 +84,27 @@ public final class TerminalInput {
     public static KeyEvent letter(char lowerCase, int mods) {
         if (lowerCase < 'a' || lowerCase > 'z') throw new IllegalArgumentException("Expected a-z");
         return KeyEvent.press(GHOSTTY_KEY_A() + lowerCase - 'a', mods, null, lowerCase);
+    }
+
+    /** Printable key by unshifted code point. Use zero when the host only provides typed text. */
+    public static KeyEvent printable(int base, int mods) {
+        if (base >= 'a' && base <= 'z') return letter((char) base, mods);
+        int key = switch (base) {
+            case ' ' -> GHOSTTY_KEY_SPACE();
+            case '`' -> GHOSTTY_KEY_BACKQUOTE();
+            case '-' -> GHOSTTY_KEY_MINUS();
+            case '=' -> GHOSTTY_KEY_EQUAL();
+            case '[' -> GHOSTTY_KEY_BRACKET_LEFT();
+            case ']' -> GHOSTTY_KEY_BRACKET_RIGHT();
+            case '\\' -> GHOSTTY_KEY_BACKSLASH();
+            case ';' -> GHOSTTY_KEY_SEMICOLON();
+            case '\'' -> GHOSTTY_KEY_QUOTE();
+            case ',' -> GHOSTTY_KEY_COMMA();
+            case '.' -> GHOSTTY_KEY_PERIOD();
+            case '/' -> GHOSTTY_KEY_SLASH();
+            default -> base >= '0' && base <= '9' ? GHOSTTY_KEY_DIGIT_0() + base - '0' : GHOSTTY_KEY_UNIDENTIFIED();
+        };
+        return KeyEvent.press(key, mods, null, base);
     }
 
     public enum KeyAction { RELEASE, PRESS, REPEAT }

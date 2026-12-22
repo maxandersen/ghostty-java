@@ -144,10 +144,38 @@ view.close();    // when removing the view; the caller still owns terminal
 ```
 
 The view paints text, basic SGR styles and an underline cursor. It follows the terminal's
-grid, not the window size. Hosts can use `TerminalKeys.encode(terminal.input(), event)` for
-basic shell input (typed text, navigation, F1–F24 and Ctrl+letter); null means unhandled.
-Full keyboard protocols, selection, IME, images, blink, full style coverage and
-font fallback tuning are outside this first baseline. Use one active renderer per terminal.
+grid, not the window size. Use one active renderer per terminal. Selection, IME,
+images, blink, full style coverage and font fallback tuning are outside this baseline.
+
+### Keyboard input
+
+Keep one `TerminalKeys` per view. Route events **after** host shortcuts, only while the
+terminal has focus. Queue the bytes for your transport rather than writing on the FX thread:
+
+```java
+var keys = new TerminalKeys(terminal.input());
+view.setFocusTraversable(true);
+view.focusedProperty().addListener((_, _, focused) -> {
+    if (!focused) keys.reset();
+});
+view.addEventHandler(KeyEvent.ANY, event -> {
+    var bytes = keys.encode(event);
+    if (bytes != null && bytes.length != 0) {
+        enqueueInput(bytes);
+        event.consume();
+    }
+});
+```
+
+A printable press may return null while waiting for layout text. Don't consume that press.
+The adapter pairs typed text with its key, tracks repeats and releases, and delegates
+encoding to libghostty-vt using the current terminal modes. The static two-argument
+helper only encodes isolated events; it can't track key lifetimes.
+
+Option produces layout text by default on macOS. Use `new TerminalKeys(input, true)`
+to treat it as terminal Alt. Ctrl+Alt on printable keys is reserved for AltGr text.
+JavaFX doesn't distinguish left/right modifiers or supply portable hardware scan codes.
+
 See the [replay benchmark](benchmarks/README.md) for a local GhosttyFX comparison and
 [renderer choices](docs/rendering.md) for the distinction between the VT and embedding APIs.
 The [TamboUI backend idea](docs/tamboui.md) is deferred, not a dependency.
