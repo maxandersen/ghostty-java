@@ -83,6 +83,7 @@ public final class GhosttyTerminal implements AutoCloseable {
 
     private final TerminalEffects effects;
     private final Scrollback scrollback;
+    private final Selection selection;
     private TerminalInput input;
     private KittyGraphics graphics;
 
@@ -106,6 +107,7 @@ public final class GhosttyTerminal implements AutoCloseable {
         cleanable = CLEANER.register(this, state);
         effects = new TerminalEffects(this);
         scrollback = new Scrollback(this);
+        selection = new Selection(this);
     }
 
     /**
@@ -355,19 +357,10 @@ public final class GhosttyTerminal implements AutoCloseable {
     public Optional<String> hyperlinkAt(int column, int viewportRow) {
         enter();
         try (Arena a = Arena.ofConfined()) {
-            MemorySegment point = GhosttyPoint.allocate(a);
-            GhosttyPoint.tag(point, GHOSTTY_POINT_TAG_VIEWPORT());
-            MemorySegment coord = GhosttyPointValue.coordinate(GhosttyPoint.value(point));
-            GhosttyPointCoordinate.x(coord, (short) column);
-            GhosttyPointCoordinate.y(coord, viewportRow);
             MemorySegment ref = GhosttyGridRef.allocate(a);
-            int r = ghostty_terminal_grid_ref(handle, point, ref);
-            if (r == GHOSTTY_INVALID_VALUE() || r == GHOSTTY_NO_VALUE()) {
-                throw new IndexOutOfBoundsException("no cell at " + column + "," + viewportRow);
-            }
-            check(r, "ghostty_terminal_grid_ref");
+            viewportCell(a, column, viewportRow, ref);
             MemorySegment len = a.allocate(JAVA_LONG);
-            r = ghostty_grid_ref_hyperlink_uri(ref, MemorySegment.NULL, 0, len);
+            int r = ghostty_grid_ref_hyperlink_uri(ref, MemorySegment.NULL, 0, len);
             if (r == GHOSTTY_SUCCESS()) return Optional.empty(); // no hyperlink -> written 0
             if (r != GHOSTTY_OUT_OF_SPACE()) check(r, "ghostty_grid_ref_hyperlink_uri");
             long n = len.get(JAVA_LONG, 0);
@@ -379,12 +372,26 @@ public final class GhosttyTerminal implements AutoCloseable {
         }
     }
 
+    void viewportCell(Arena a, int column, int row, MemorySegment ref) {
+        if (column < 0 || column >= columns() || row < 0 || row >= rows())
+            throw new IndexOutOfBoundsException("no cell at " + column + "," + row);
+        var point = GhosttyPoint.allocate(a);
+        GhosttyPoint.tag(point, GHOSTTY_POINT_TAG_VIEWPORT());
+        var coord = GhosttyPointValue.coordinate(GhosttyPoint.value(point));
+        GhosttyPointCoordinate.x(coord, (short) column);
+        GhosttyPointCoordinate.y(coord, row);
+        GhosttyException.check(ghostty_terminal_grid_ref(handle, point, ref), "ghostty_terminal_grid_ref");
+    }
+
     // ------------------------------------------------------------------ accessors
 
     /** Callbacks for protocol replies and notifications (write_pty, bell, title, ...). */
     public TerminalEffects effects() {
         return effects;
     }
+
+    /** Selection on the active screen, including its scrollback. */
+    public Selection selection() { return selection; }
 
     /** Viewport scrolling and scrollback queries. */
     public Scrollback scrollback() {

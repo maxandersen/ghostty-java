@@ -1,0 +1,66 @@
+package dk.xam.ghostty.vt;
+
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class SelectionTest {
+    @Test void copyUnwrapsSoftLinesAndPreservesHardBreaksAndWideText() {
+        try (var t = GhosttyTerminal.create(6, 4)) {
+            t.write("abcd界ef\r\nnext");
+            var s = t.selection();
+            assertEquals("", s.text());
+            s.start(1, 0, Selection.Unit.CELL);
+            assertTrue(s.extendTo(3, 2));
+            assertEquals("bcd界ef\nnext", s.text());
+            assertEquals("bcd界ef\nnext", s.text());
+            s.start(3, 2, Selection.Unit.CELL);
+            s.extendTo(1, 0);
+            assertEquals("bcd界ef\nnext", s.text());
+            s.clear();
+            assertEquals("", s.text());
+            assertFalse(s.extendTo(0, 0));
+        }
+    }
+
+    @Test void wordLineAndKeyboardUseTerminalBoundaries() {
+        try (var t = GhosttyTerminal.create(10, 4)) {
+            t.write("one two three");
+            var s = t.selection();
+            s.start(5, 0, Selection.Unit.WORD);
+            assertEquals("two", s.text());
+            assertTrue(s.adjust(Selection.Adjust.LEFT));
+            assertEquals("tw", s.text());
+            s.start(1, 1, Selection.Unit.LINE);
+            assertEquals("one two three", s.text());
+            assertThrows(IndexOutOfBoundsException.class, () -> s.extendTo(65536, 0));
+        }
+    }
+
+    @Test void eitherHalfOfAWideCellCopiesItsWholeGrapheme() {
+        try (var t = GhosttyTerminal.create(10, 3)) {
+            t.write("x界e\u0301");
+            var s = t.selection();
+            s.start(1, 0, Selection.Unit.CELL);
+            assertEquals("界", s.text());
+            s.start(2, 0, Selection.Unit.CELL);
+            assertEquals("界", s.text());
+            s.extendTo(3, 0);
+            assertEquals("界e\u0301", s.text());
+        }
+    }
+
+    @Test void anchorStaysInHistoryWhenTheViewportMoves() {
+        try (var t = GhosttyTerminal.create(10, 3)) {
+            t.write("zero\r\none\r\ntwo\r\nthree\r\nfour");
+            var s = t.selection();
+            t.scrollback().scrollToTop();
+            s.start(0, 0, Selection.Unit.CELL);
+            t.scrollback().scrollToBottom();
+            s.extendTo(3, 2);
+            assertEquals("zero\none\ntwo\nthree\nfour", s.text());
+            t.write("\r\nfive");
+            assertEquals("zero\none\ntwo\nthree\nfour", s.text());
+        }
+    }
+}
