@@ -117,11 +117,26 @@ public final class RenderState implements AutoCloseable {
      * terminal mutation. Invalidates all previously returned rows and cell views.
      */
     public void update() {
+        capture(false);
+    }
+
+    /**
+     * Capture for presentation unless the application is synchronizing output (DEC 2026).
+     * A skipped capture preserves the previous frame, damage and borrowed views. Retry
+     * on a later pulse even without new input: a hold expires after one second.
+     * Use {@link #update()} for an unconditional capture, e.g. at EOF.
+     */
+    public boolean updateIfReady() {
+        return capture(true);
+    }
+
+    private boolean capture(boolean respectHold) {
         lock.lock();
         try {
             checkOpen();
             terminal.enter();
             try {
+                if (respectHold && terminal.renderHeld()) return false;
                 generation++; // invalidate views before native memory changes
                 resetCursors();
                 GhosttyException.check(ghostty_render_state_update(state, terminal.handle()), "ghostty_render_state_update");
@@ -131,6 +146,7 @@ public final class RenderState implements AutoCloseable {
             cols = getU16State(GHOSTTY_RENDER_STATE_DATA_COLS(), "COLS");
             rows = getU16State(GHOSTTY_RENDER_STATE_DATA_ROWS(), "ROWS");
             updated = true;
+            return true;
         } finally {
             lock.unlock();
         }

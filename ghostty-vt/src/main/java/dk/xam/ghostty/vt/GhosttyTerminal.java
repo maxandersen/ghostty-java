@@ -7,6 +7,7 @@ import dk.xam.ghostty.vt.ffm.generated.GhosttyPointCoordinate;
 import dk.xam.ghostty.vt.ffm.generated.GhosttyPointValue;
 import dk.xam.ghostty.vt.ffm.generated.GhosttyString;
 import dk.xam.ghostty.vt.ffm.generated.GhosttyTerminalModeConfig;
+import dk.xam.ghostty.vt.ffm.generated.GhosttyTerminalRenderHoldFn;
 
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
@@ -57,6 +58,12 @@ public final class GhosttyTerminal implements AutoCloseable {
         final Arena arena = Arena.ofShared();
         MemorySegment handle = MemorySegment.NULL;
         volatile boolean released;
+        long holdStarted;
+
+        // Called synchronously under the terminal lock. Never render or schedule work here.
+        void renderHold(MemorySegment terminal, MemorySegment userdata, boolean held) {
+            holdStarted = held ? System.nanoTime() : 0;
+        }
 
         @Override
         public void run() { // Cleaner action: only reached if close() was never called
@@ -95,6 +102,9 @@ public final class GhosttyTerminal implements AutoCloseable {
             int r = ghostty_terminal_new(MemorySegment.NULL, out, (short) columns, (short) rows);
             GhosttyException.check(r, "ghostty_terminal_new(" + columns + "x" + rows + ")");
             state.handle = out.get(C_POINTER, 0);
+            var hold = GhosttyTerminalRenderHoldFn.allocate(state::renderHold, state.arena);
+            GhosttyException.check(ghostty_terminal_set(state.handle, GHOSTTY_TERMINAL_OPT_RENDER_HOLD(), hold),
+                    "ghostty_terminal_set(RENDER_HOLD)");
             writeBuf = state.arena.allocate(MAX_WRITE_CHUNK);
             scratch = state.arena.allocate(64, 16);
         } catch (RuntimeException | Error e) {
@@ -137,6 +147,11 @@ public final class GhosttyTerminal implements AutoCloseable {
             lock.unlock();
             throw new IllegalStateException("terminal is closed");
         }
+    }
+
+    // Check under the same lock as frame capture. A missing release must not freeze the view.
+    boolean renderHeld() {
+        return state.holdStarted != 0 && System.nanoTime() - state.holdStarted < 1_000_000_000L;
     }
 
     void enterMutating(String op) {
@@ -452,7 +467,7 @@ public final class GhosttyTerminal implements AutoCloseable {
      * escape the action. Use it with the generated bindings
      * ({@code dk.xam.ghostty.vt.ffm.generated.GhosttyVt}). Nothing here makes arbitrary
      * native calls safe: do not free the handle, and do not call {@code ghostty_terminal_set} for
-     * options this facade manages ({@code USERDATA} and the callbacks in {@link TerminalEffects}).
+     * options this facade manages ({@code USERDATA}, {@code RENDER_HOLD} and the callbacks in {@link TerminalEffects}).
      */
     public void withNativeHandle(Consumer<MemorySegment> action) {
         enter();
