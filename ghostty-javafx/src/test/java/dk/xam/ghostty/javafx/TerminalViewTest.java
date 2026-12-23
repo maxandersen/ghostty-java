@@ -84,6 +84,55 @@ class TerminalViewTest {
         test.get(10, TimeUnit.SECONDS);
     }
 
+    @Test void kittyTextureRetentionLimitsBothPixelsAndEntryCount() {
+        var textures = new java.util.HashMap<Integer, TerminalView.Texture>();
+        var tile = new javafx.scene.image.WritableImage(512, 512);
+        for (int id = 1; id <= 130; id++) textures.put(id, new TerminalView.Texture(id, tile));
+        assertEquals(16, TerminalView.retainTextures(textures).size());
+        var dot = new javafx.scene.image.WritableImage(1, 1);
+        textures.replaceAll((id, _) -> new TerminalView.Texture(id, dot));
+        assertEquals(128, TerminalView.retainTextures(textures).size());
+    }
+
+    @Test void kittyTexturesFollowPixelGenerationsNotPlacementChanges() throws Exception {
+        var test = new FutureTask<Void>(() -> {
+            try (var t = GhosttyTerminal.create(8, 4);
+                 var view = new TerminalView(t)) {
+                int w = (int) view.cellWidth(), h = (int) view.cellHeight();
+                t.resize(8, 4, w, h);
+                t.graphics().setStorageLimit(1024 * 1024);
+                String put = "\033_Ga=T,i=1,p=1,C=1,q=2,c=2,r=1,s=2,v=2,f=24;";
+                t.write("\033[?25l\033[2;2H" + put + "/wAA/wAA/wAA/wAA\033\\");
+                view.refresh();
+                var red = view.cachedTexture(1);
+                assertNotNull(red);
+                t.write("\033[S");
+                view.refresh();
+                assertEquals(0xffff0000, view.snapshot(null, null).getPixelReader().getArgb(2 * w, h / 2));
+                assertSame(red, view.cachedTexture(1));
+                t.resize(10, 4, w, h);
+                view.refresh();
+                assertSame(red, view.cachedTexture(1));
+                t.write("\033[1;2H" + put + "AP8AAP8AAP8AAP8A\033\\");
+                view.refresh();
+                assertNotSame(red, view.cachedTexture(1));
+                assertEquals(0xff00ff00, view.snapshot(null, null).getPixelReader().getArgb(2 * w, h / 2));
+                t.write("\033_Ga=d,d=I,i=1\033\\");
+                view.refresh();
+                assertNull(view.cachedTexture(1));
+                t.write(put + "/wAA/wAA/wAA/wAA\033\\");
+                view.refresh();
+                assertNotNull(view.cachedTexture(1));
+                t.reset();
+                view.refresh();
+                assertNull(view.cachedTexture(1));
+            }
+            return null;
+        });
+        Platform.runLater(test);
+        test.get(10, TimeUnit.SECONDS);
+    }
+
     @Test void kittyThinSlicesDoNotStretchToWholeCells() throws Exception {
         var test = new FutureTask<Void>(() -> {
             try (var t = GhosttyTerminal.create(8, 4);

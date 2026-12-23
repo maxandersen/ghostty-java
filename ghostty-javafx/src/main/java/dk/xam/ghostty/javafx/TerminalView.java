@@ -34,7 +34,9 @@ import javafx.scene.text.Text;
 import javafx.util.Duration;
 
 import java.util.BitSet;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.DoubleFunction;
@@ -96,6 +98,12 @@ public final class TerminalView extends Group implements AutoCloseable {
     private static final int KITTY_PLACEHOLDER = 0x10eeee;
     private Canvas images;
     private long placementGeneration;
+    private static final int MAX_TEXTURES = 128;
+    private static final long MAX_TEXTURE_BYTES = 16L << 20;
+    record Texture(long generation, WritableImage image) {}
+    private Map<Integer, Texture> previousTextures = Map.of();
+
+    Texture cachedTexture(int id) { return previousTextures.get(id); }
     private final Rectangle cursor = new Rectangle();
     private final Text cursorGlyph = new Text();
     private final Rectangle glyphClip = new Rectangle();
@@ -359,6 +367,7 @@ public final class TerminalView extends Group implements AutoCloseable {
         if (placements.isEmpty()) {
             if (images != null) getChildren().remove(images);
             images = null;
+            previousTextures = Map.of();
             return;
         }
         if (images == null) {
@@ -371,31 +380,58 @@ public final class TerminalView extends Group implements AutoCloseable {
         var g = images.getGraphicsContext2D();
         g.clearRect(0, 0, w, h);
         placements.sort(java.util.Comparator.comparingInt(ImagePlacement::z));
-        var storage = terminal.graphics();
         // Grid coverage rounds up to whole cells. Draw the actual pixel rectangle in view units.
         int cw = state.cellWidthPx(), ch = state.cellHeightPx();
         double sx = cw == 0 ? 1 : width / cw;
         double sy = ch == 0 ? 1 : height / ch;
         // libghostty emits one virtual placement per row run. Upload each image once per paint.
-        var textures = new java.util.HashMap<Integer, WritableImage>();
+        var textures = new HashMap<Integer, Texture>();
         for (var p : placements) {
-            if (!textures.containsKey(p.imageId())) {
-                storage.withPixels(p.imageId(), pixels -> {
-                    var image = storage.image(p.imageId()).orElseThrow();
-                    if (image.generation() == p.imageGeneration())
-                        textures.put(p.imageId(), upload(image, pixels));
-                });
-            }
-            var texture = textures.get(p.imageId());
+            var texture = textureFor(p, textures);
             if (texture == null) continue;
             // Filtering a magnified strip can sample the adjacent placeholder row.
             g.setImageSmoothing(p.kittyKind() != ImagePlacement.KittyPlacementKind.VIRTUAL
                     || (p.pixelWidth() * sx <= p.sourceWidth() && p.pixelHeight() * sy <= p.sourceHeight()));
-            g.drawImage(texture, p.sourceX(), p.sourceY(), p.sourceWidth(), p.sourceHeight(),
+            g.drawImage(texture.image(), p.sourceX(), p.sourceY(), p.sourceWidth(), p.sourceHeight(),
                     p.viewportColumn() * width + p.cellOffsetX() * sx,
                     p.viewportRow() * height + p.cellOffsetY() * sy,
                     p.pixelWidth() * sx, p.pixelHeight() * sy);
         }
+        previousTextures = retainTextures(textures);
+    }
+
+    private Texture textureFor(ImagePlacement p, Map<Integer, Texture> frame) {
+        int id = p.imageId();
+        var texture = frame.get(id);
+        if (texture != null) return texture;
+        var cached = cachedTexture(id);
+        if (cached != null && cached.generation() == p.imageGeneration()) {
+            frame.put(id, cached);
+            return cached;
+        }
+        var storage = terminal.graphics();
+        storage.withPixels(id, pixels -> {
+            var image = storage.image(id).orElseThrow();
+            if (image.generation() != p.imageGeneration()) return;
+            var uploaded = upload(image, pixels);
+            if (uploaded != null) frame.put(id, new Texture(image.generation(), uploaded));
+        });
+        return frame.get(id);
+    }
+
+    // Only the next redraw is budgeted: all strips must share their image within this frame.
+    static Map<Integer, Texture> retainTextures(Map<Integer, Texture> textures) {
+        var retained = new HashMap<Integer, Texture>();
+        long remaining = MAX_TEXTURE_BYTES;
+        for (var entry : textures.entrySet()) {
+            if (retained.size() == MAX_TEXTURES) break;
+            var image = entry.getValue().image();
+            long bytes = 4L * (long) image.getWidth() * (long) image.getHeight();
+            if (bytes > remaining) continue;
+            remaining -= bytes;
+            retained.put(entry.getKey(), entry.getValue());
+        }
+        return retained;
     }
 
     private static WritableImage upload(KittyImage image, java.lang.foreign.MemorySegment pixels) {
@@ -637,6 +673,7 @@ public final class TerminalView extends Group implements AutoCloseable {
         canvas.setWidth(0);
         canvas.setHeight(0);
         images = null;
+        previousTextures = Map.of();
         getChildren().clear();
     }
 }

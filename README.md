@@ -319,8 +319,11 @@ and `terminal.graphics().setStorageLimit(64L * 1024 * 1024)` before feeding imag
 Raw RGB/RGBA and zlib-compressed raw uploads work without a PNG decoder.
 The view draws fixed above-text placements and Unicode placeholders
 (`U=1`, U+10EEEE). libghostty resolves the placeholder IDs, diacritics and
-visible row crops; the view uploads each image once per redraw. Relative
-placements, general negative layers and animation scheduling are not supported.
+visible row crops. Each view shares one upload across the image's placements
+and keeps up to 128 visible images (16 MiB of decoded pixels total) for reuse
+when only layout changes. This is separate from native storage and is not a
+limit on GPU memory. Relative placements, general negative layers and animation
+scheduling are not supported.
 
 ### Mouse input
 
