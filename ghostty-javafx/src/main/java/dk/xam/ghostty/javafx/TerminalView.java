@@ -5,6 +5,8 @@ import dk.xam.ghostty.vt.CellWidth;
 import dk.xam.ghostty.vt.Cursor;
 import dk.xam.ghostty.vt.CursorStyle;
 import dk.xam.ghostty.vt.GhosttyTerminal;
+import dk.xam.ghostty.vt.ImagePlacement;
+import dk.xam.ghostty.vt.KittyImage;
 import dk.xam.ghostty.vt.RenderColors;
 import dk.xam.ghostty.vt.RenderState;
 import dk.xam.ghostty.vt.TerminalRow;
@@ -22,6 +24,8 @@ import javafx.geometry.VPos;
 import javafx.scene.input.Clipboard;
 import javafx.scene.Group;
 import javafx.scene.canvas.Canvas;
+import javafx.scene.image.PixelFormat;
+import javafx.scene.image.WritableImage;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Rectangle;
 import javafx.scene.text.Font;
@@ -89,6 +93,8 @@ public final class TerminalView extends Group implements AutoCloseable {
     }
 
     private final Canvas canvas = new Canvas();
+    private Canvas images;
+    private long placementGeneration;
     private final Rectangle cursor = new Rectangle();
     private final Text cursorGlyph = new Text();
     private final Rectangle glyphClip = new Rectangle();
@@ -328,12 +334,67 @@ public final class TerminalView extends Group implements AutoCloseable {
         } else {
             state.forEachDirtyRow(row -> paint(row, colors));
         }
+        paintImages(w, h);
         state.clean();
         if (moved && blink != null) {
             setBlinkOff(false);
             blink.playFromStart();
         }
         updateBlink();
+    }
+
+    private void paintImages(double w, double h) {
+        long generation = state.imagePlacementsGeneration();
+        if (generation == placementGeneration && (images == null ||
+                (images.getWidth() == w && images.getHeight() == h))) return;
+        placementGeneration = generation;
+        var placements = new java.util.ArrayList<ImagePlacement>();
+        state.forEachImage(p -> {
+            if (p.isKitty() && p.layer() == ImagePlacement.ImageLayer.ABOVE_TEXT
+                    && p.kittyKind() == ImagePlacement.KittyPlacementKind.FIXED) placements.add(p);
+        });
+        if (placements.isEmpty()) {
+            if (images != null) getChildren().remove(images);
+            images = null;
+            return;
+        }
+        if (images == null) {
+            images = new Canvas();
+            images.setMouseTransparent(true);
+            getChildren().add(1, images);
+        }
+        images.setWidth(w);
+        images.setHeight(h);
+        var g = images.getGraphicsContext2D();
+        g.clearRect(0, 0, w, h);
+        placements.sort(java.util.Comparator.comparingInt(ImagePlacement::z));
+        var storage = terminal.graphics();
+        for (var p : placements) {
+            storage.withPixels(p.imageId(), pixels -> {
+                var image = storage.image(p.imageId()).orElseThrow();
+                if (image.generation() != p.imageGeneration()) return;
+                int iw = image.width(), ih = image.height();
+                var rgb = image.format() == KittyImage.PixelFormat.RGB;
+                if (!rgb && image.format() != KittyImage.PixelFormat.RGBA) return;
+                var texture = new WritableImage(iw, ih);
+                if (rgb) {
+                    texture.getPixelWriter().setPixels(0, 0, iw, ih, PixelFormat.getByteRgbInstance(),
+                            pixels.asByteBuffer(), 3 * iw);
+                } else {
+                    byte[] bgra = pixels.toArray(java.lang.foreign.ValueLayout.JAVA_BYTE);
+                    for (int i = 0; i < bgra.length; i += 4) {
+                        byte red = bgra[i];
+                        bgra[i] = bgra[i + 2];
+                        bgra[i + 2] = red;
+                    }
+                    texture.getPixelWriter().setPixels(0, 0, iw, ih, PixelFormat.getByteBgraInstance(),
+                            bgra, 0, 4 * iw);
+                }
+                g.drawImage(texture, p.sourceX(), p.sourceY(), p.sourceWidth(), p.sourceHeight(),
+                        p.viewportColumn() * width + p.cellOffsetX(), p.viewportRow() * height + p.cellOffsetY(),
+                        p.gridColumns() * width, p.gridRows() * height);
+            });
+        }
     }
 
     /** Last presented cursor, including its position when hidden. Null before the first frame. */
@@ -552,6 +613,7 @@ public final class TerminalView extends Group implements AutoCloseable {
         state.close();
         canvas.setWidth(0);
         canvas.setHeight(0);
+        images = null;
         getChildren().clear();
     }
 }

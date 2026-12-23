@@ -299,6 +299,14 @@ lines at viewport boundaries and lines over 8192 UTF-16 units. OSC 8 hit
 ranges are local to the pointer for long labels; activation rechecks the
 URI against the captured grid.
 
+### Kitty images in JavaFX
+
+Call `terminal.resize(columns, rows, cellWidthPx, cellHeightPx)` and
+`terminal.graphics().setStorageLimit(64L * 1024 * 1024)` before feeding image data.
+The view draws fixed, above-text RGB and RGBA placements, including zlib-compressed
+frames. Use explicit cell extents (`c` and `r`). This does not add a PNG decoder,
+support negative layers or schedule animation ticks.
+
 ### Mouse input
 
 Use `view.mouse()` on the FX thread. It uses the grid from the last `view.refresh()`.

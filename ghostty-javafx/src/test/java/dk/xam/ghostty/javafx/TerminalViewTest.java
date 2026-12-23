@@ -21,6 +21,35 @@ class TerminalViewTest {
     @BeforeAll static void start() { Platform.startup(() -> {}); }
     @AfterAll static void stop() { Platform.exit(); }
 
+    @Test void kittyReplacementAndDeletionReachTheCanvas() throws Exception {
+        var test = new FutureTask<Void>(() -> {
+            try (var t = GhosttyTerminal.create(8, 4);
+                 var view = new TerminalView(t)) {
+                int w = (int) view.cellWidth(), h = (int) view.cellHeight();
+                t.resize(8, 4, w * 2, h * 2);
+                t.graphics().setStorageLimit(1024 * 1024);
+                t.write("\033[?25l\033[2;2H");
+                view.refresh();
+                int bg = view.snapshot(null, null).getPixelReader().getArgb(w * 2, h * 2);
+                String header = "\033_Ga=T,i=1,p=1,C=1,q=2,c=2,r=2,s=1,v=1,";
+                t.write(header + "f=24;/wAA\033\\");
+                view.refresh();
+                var pixels = view.snapshot(null, null).getPixelReader();
+                assertEquals(0xffff0000, pixels.getArgb(w * 2, h * 2));
+                assertEquals(bg, pixels.getArgb(w * 4, h * 2));
+                t.write(header + "f=32;AP8A/w==\033\\");
+                view.refresh();
+                assertEquals(0xff00ff00, view.snapshot(null, null).getPixelReader().getArgb(w * 2, h * 2));
+                t.write("\033_Ga=d,d=A\033\\");
+                view.refresh();
+                assertEquals(bg, view.snapshot(null, null).getPixelReader().getArgb(w * 2, h * 2));
+            }
+            return null;
+        });
+        Platform.runLater(test);
+        test.get(10, TimeUnit.SECONDS);
+    }
+
     private static void waitForTicks() {
         waitForTicks(300);
     }
