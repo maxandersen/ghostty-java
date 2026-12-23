@@ -22,6 +22,57 @@ Reuse the **same directory** for comparisons: timing and system activity
 vary. Batches end at 25 ms of quiet, except cat (32 KiB). Replay runs
 as fast as possible, not at the original wall-clock pace.
 
+## Kitty graphics
+
+### Side-by-side ikup cases (Unix)
+
+After the build above, run from the repository root. This checks out a
+pinned [ikup](https://github.com/sergei-grechanik/ikup) outside the repo.
+Use Python 3.12 with pip, Pillow's DejaVuSansMono.ttf visible in the working
+directory or installed, and a monospaced `FONT` with matching metrics
+(default Menlo 16). ikup downloads missing sample images to the data
+directory. Reuse that directory between runs.
+
+```sh
+bench=$PWD/benchmarks
+work=$(mktemp -d)
+cd "$work"
+git clone https://github.com/sergei-grechanik/ikup
+git -C ikup checkout 30d2c3c19f1a49153439ae22fa3666897b9bc963
+python3.12 -m venv venv
+venv/bin/python -m pip install ./ikup numpy
+venv/bin/python -m ikup.testing.cli list
+venv/bin/python "$bench/kitty_suite.py" data report \
+    'basics.*' 'placement.*' 'deletion.*' 'placeholder.*' \
+    'uploading.direct*' 'uploading.image_number*' \
+    'response.ok*' 'response.error_direct*' 'response.error_syntax*'
+venv/bin/python "$bench/kitty_suite.py" data apps 'ikup_terminal.*'
+```
+
+Open `report/index.html` and `apps/index.html`. Use a fresh output name per
+run. The first invocation covers 92 cases. A quick smoke test can instead
+select just `uploading.direct_png placement.scrolling`. For offline fixtures,
+the [author's test-images](https://github.com/sergei-grechanik/test-images/tree/1a464d8dafbf58efd682f62875b5168df92376e7/images)
+also has `column.png`, `ruler.png` and `castle.jpg`; copy them into `data` as
+`Column6.png`, `Screen_Ruler.png` and
+`Neuschwanstein_Castle_from_Marienbr%C3%BCcke_Bridge.jpg` respectively.
+
+The driver runs ikup on an 80×24 PTY and feeds identical bytes to two
+emulators. Only Ghostty Java replies. The screen capture hook waits for
+both JavaFX software snapshots before resuming the test. The right-hand
+GhosttyFX view is a mirror, not a second protocol test or ground truth.
+Inspect the pairs even if the assertions pass: ikup's visual cases often
+make **no** assertions. Unexpected replies are recorded separately. Exit
+status indicates runner completion, not conformance. The adjacent `.tty`
+is a bounded binary diagnostic log, not safe to print directly.
+
+This runner requests direct uploads. It excludes shared memory, temporary
+file, file restoration and file-error tests (including /dev/urandom).
+ikup's high-level application tests construct their own terminals and may
+pick other transports. Use isolated directories and an external time/memory
+limit for stress patterns. The driver buffers at most 1 MiB of unsent
+replies; it does not exercise a real host's PTY writer or shutdown path.
+
 ## Link detection
 
 Run `bash benchmarks/run.sh --links` after building the JavaFX modules. No
