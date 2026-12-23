@@ -24,6 +24,36 @@ as fast as possible, not at the original wall-clock pace.
 
 ## Kitty graphics
 
+### Rendering and allocation
+
+```sh
+bash benchmarks/run.sh --kitty 40
+ENGINES="upstream ours" bash benchmarks/run.sh --kitty 40
+```
+
+Each engine runs in a fresh headless software JVM with a 512 MiB heap.
+The argument is measured frame count (default 30) after six warmups per
+scenario. Check the printed metrics match (Menlo 16 is 10×19 here).
+Frames alternate between two states. A sampled snapshot signature checks
+for blank setups and stuck frames during warmup; it is not a pixel oracle.
+
+The 120×40 grid uses the same text changes with and without a stationary
+640×360 PNG, scrolls that image within rows 2–38, and alternates between
+110 and 120 columns for resize. Compare scrolling 100 distinct 64×48 RGBA
+images to 100 placements of one image. Delete/re-add alternates between
+a PNG upload and removal; its median includes both types of frame. Four
+panes are submitted and captured per batch in four-scroll. The 1080p
+cases replace the same image ID with synthetic, opaque 1920×1080 patterns,
+as raw RGBA or PNG. Encoding is done before timing.
+
+`submit` is median ms for parsing, optional resize and draw submission.
+`alloc` is mean FX-thread bytes for that same work, excluding snapshot.
+`median` and `p95` include synchronous snapshot completion. `cpu` is mean
+process CPU ms/batch. There is no PTY, pacing or display presentation in
+these numbers. The final weak-reference check closes 30 image-bearing
+views. Heap delta across requested GCs is noisy and does not include
+native images or GPU storage.
+
 ### Side-by-side ikup cases (Unix)
 
 After the build above, run from the repository root. This checks out a

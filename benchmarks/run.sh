@@ -15,6 +15,7 @@ classes=$(mktemp -d)
 trap 'rm -rf "$classes"' EXIT
 sources=(benchmarks/{Replay,ScreenReplay,FontCheck,Links}.java)
 case ${1:-} in
+  --kitty) sources+=(benchmarks/KittyBench.java) ;;
   --kitty-frames) sources+=(benchmarks/KittyFrames.java) ;;
 esac
 javac -proc:none -cp "$cp" -d "$classes" "${sources[@]}"
@@ -22,6 +23,10 @@ main=Replay
 flags=(-Dglass.platform=Headless -Dprism.order=sw)
 engines="vt ours upstream"
 case ${1:-} in
+  --kitty)
+    main=KittyBench
+    engines="ours upstream"
+    shift ;;
   --kitty-frames)
     java -Xmx512m --enable-native-access=ALL-UNNAMED "${flags[@]}" -cp "$cp:$classes" KittyFrames
     exit ;;
