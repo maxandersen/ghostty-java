@@ -73,6 +73,11 @@ byte[] keys = t.input().encodeKey(KeyEvent.press(GhosttyVt.GHOSTTY_KEY_C(), Term
 Callbacks run synchronously inside `write()`; don't write to the same terminal from one (it
 throws). Exceptions from callbacks are rethrown from `write()` as `GhosttyCallbackException`.
 
+Register `t.effects().onProgramStatus(report -> ...)` to receive decoded OSC 7501
+reports. The immutable report can be queued for another thread. Registration also
+enables native support replies through `onWritePty`, in stream order. Pass
+`null` to unregister. Leave it unset if a remote terminal already answers.
+
 ## Raw bindings
 
 Everything in `include/ghostty/vt.h` is in `dk.xam.ghostty.vt.ffm.generated.GhosttyVt`

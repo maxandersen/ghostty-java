@@ -11,6 +11,29 @@ import static org.junit.jupiter.api.Assertions.*;
 class EffectsTest {
 
     @Test
+    void nativeProgramStatusPreservesOrderAndOwnsReportText() {
+        var reports = new java.util.ArrayList<ProgramStatus>();
+        var replies = new ByteArrayOutputStream();
+        try (var t = GhosttyTerminal.create(80, 24)) {
+            t.effects().onWritePty(replies::writeBytes).onProgramStatus(reports::add);
+            t.write("\033[6n\033]750");
+            t.write("1;?\007\033[c\033]7501;id=job:state=blocked:kind=permission:progress=42:app=pi:title=SGk=:msg=QXBwbHk/\033");
+            t.write("\\\033]7501;state=done\007");
+            var reply = replies.toString(StandardCharsets.US_ASCII);
+            assertTrue(reply.startsWith("\033[1;1R\033]7501;?"), reply);
+            assertEquals(reply.indexOf("7501;"), reply.lastIndexOf("7501;"));
+            assertTrue(reply.contains("\007\033[?"), reply);
+            replies.reset();
+            t.effects().onProgramStatus(null);
+            t.write("\033]7501;?\007\033]7501;state=idle\007");
+            assertEquals(0, replies.size());
+        }
+        assertEquals(java.util.List.of(
+                new ProgramStatus("job", "blocked", "permission", 42, "pi", "Hi", "Apply?"),
+                new ProgramStatus(null, "done", null, null, null, null, null)), reports);
+    }
+
+    @Test
     void queryRepliesReachPtyWriter() {
         try (GhosttyTerminal t = GhosttyTerminal.create(80, 24)) {
             ByteArrayOutputStream pty = new ByteArrayOutputStream();

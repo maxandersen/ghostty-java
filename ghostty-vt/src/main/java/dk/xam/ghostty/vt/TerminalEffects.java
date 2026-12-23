@@ -1,6 +1,8 @@
 package dk.xam.ghostty.vt;
 
 import dk.xam.ghostty.vt.ffm.generated.GhosttyTerminalBellFn;
+import dk.xam.ghostty.vt.ffm.generated.GhosttyTerminalProgramStatusFn;
+import java.util.function.Consumer;
 import dk.xam.ghostty.vt.ffm.generated.GhosttyTerminalPwdChangedFn;
 import dk.xam.ghostty.vt.ffm.generated.GhosttyTerminalTitleChangedFn;
 import dk.xam.ghostty.vt.ffm.generated.GhosttyTerminalWritePtyFn;
@@ -20,6 +22,7 @@ import static java.lang.foreign.ValueLayout.JAVA_BYTE;
  *   <tr><td>{@link #onBell}</td><td>BELL</td><td>BEL (0x07) is received</td></tr>
  *   <tr><td>{@link #onTitleChanged}</td><td>TITLE_CHANGED</td><td>OSC 0/2 changed the title; read {@link GhosttyTerminal#title()}</td></tr>
  *   <tr><td>{@link #onPwdChanged}</td><td>PWD_CHANGED</td><td>OSC 7 changed the working directory; read {@link GhosttyTerminal#pwd()}</td></tr>
+ *   <tr><td>{@link #onProgramStatus}</td><td>PROGRAM_STATUS</td><td>OSC 7501 status report or reset</td></tr>
  * </table>
  *
  * <p>All callbacks run synchronously inside {@link GhosttyTerminal#write} on the writing thread.
@@ -35,7 +38,8 @@ public final class TerminalEffects {
     private final GhosttyTerminal t;
     private volatile PtyWriter ptyWriter;
     private volatile Runnable bell, titleChanged, pwdChanged;
-    private MemorySegment ptyStub, bellStub, titleStub, pwdStub;
+    private volatile Consumer<ProgramStatus> programStatus;
+    private MemorySegment ptyStub, bellStub, titleStub, pwdStub, statusStub;
 
     TerminalEffects(GhosttyTerminal t) {
         this.t = t;
@@ -95,6 +99,25 @@ public final class TerminalEffects {
                 pwdStub = GhosttyTerminalPwdChangedFn.allocate((term, ud) -> run("pwd_changed", pwdChanged), t.arena());
             }
             set(GHOSTTY_TERMINAL_OPT_PWD_CHANGED(), action == null ? MemorySegment.NULL : pwdStub, "PWD_CHANGED");
+            return this;
+        } finally {
+            t.exit();
+        }
+    }
+
+    /**
+     * Receive owned OSC 7501 reports. Registration also enables native support replies
+     * via {@link #onWritePty}; leave unset when another emulator answers those queries.
+     */
+    public TerminalEffects onProgramStatus(Consumer<ProgramStatus> action) {
+        t.enter();
+        try {
+            programStatus = action;
+            if (action != null && statusStub == null) {
+                statusStub = GhosttyTerminalProgramStatusFn.allocate((term, ud, report) ->
+                        dispatch("program_status", () -> programStatus.accept(ProgramStatus.copy(report))), t.arena());
+            }
+            set(GHOSTTY_TERMINAL_OPT_PROGRAM_STATUS(), action == null ? MemorySegment.NULL : statusStub, "PROGRAM_STATUS");
             return this;
         } finally {
             t.exit();
