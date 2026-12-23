@@ -26,6 +26,12 @@ public final class TerminalMouse {
     private int direction, dragColumn;
     private final EnumSet<MouseButton> pressed = EnumSet.noneOf(MouseButton.class);
     private int width, height, cellWidth, cellHeight;
+    private double left, top;
+
+    void origin(double left, double top) {
+        this.left = left;
+        this.top = top;
+    }
     private boolean selecting, clearOnRelease;
     private byte[] lastMotion;
     private double remainder;
@@ -87,8 +93,8 @@ public final class TerminalMouse {
         if (event.getButton() != MouseButton.PRIMARY
                 && !(type == MouseEvent.MOUSE_DRAGGED && event.isPrimaryButtonDown())) return false;
         var selection = terminal.selection();
-        int column = Math.clamp((int) event.getX(), 0, width - 1) / cellWidth;
-        int row = Math.clamp((int) event.getY(), 0, height - 1) / cellHeight;
+        int column = Math.clamp((int) (event.getX() - left), 0, width - 1) / cellWidth;
+        int row = Math.clamp((int) (event.getY() - top), 0, height - 1) / cellHeight;
         if (type == MouseEvent.MOUSE_PRESSED) {
             stopScrolling();
             var unit = switch (event.getClickCount()) {
@@ -101,7 +107,7 @@ public final class TerminalMouse {
             clearOnRelease = unit == Selection.Unit.CELL;
         } else if (selecting && type == MouseEvent.MOUSE_DRAGGED) {
             clearOnRelease = false;
-            direction = event.getY() < 0 ? -1 : event.getY() >= height ? 1 : 0;
+            direction = event.getY() < top ? -1 : event.getY() - top >= height ? 1 : 0;
             if (!selection.extendTo(column, row) || direction == 0) {
                 stopScrolling();
             } else {
@@ -156,7 +162,7 @@ public final class TerminalMouse {
         };
         if (id == 0 && type != MouseEvent.MOUSE_MOVED) return null;
         int mods = modifiers(event.isShiftDown(), event.isControlDown(), event.isAltDown(), event.isMetaDown());
-        var bytes = encode(action, id, mods, event.getX(), event.getY());
+        var bytes = encode(action, id, mods, event.getX() - left, event.getY() - top);
         if (action == MouseAction.PRESS && bytes.length != 0) pressed.add(button);
         // Compare reports, not cells: SGR pixel tracking must retain sub-cell moves.
         if (action == MouseAction.MOTION && Arrays.equals(lastMotion, bytes)) return LOCAL;
@@ -183,7 +189,7 @@ public final class TerminalMouse {
             return LOCAL;
         }
         int mods = modifiers(event.isShiftDown(), event.isControlDown(), event.isAltDown(), event.isMetaDown());
-        var tick = encode(MouseAction.PRESS, rows > 0 ? 4 : 5, mods, event.getX(), event.getY());
+        var tick = encode(MouseAction.PRESS, rows > 0 ? 4 : 5, mods, event.getX() - left, event.getY() - top);
         lastMotion = null;
         // Bound each synthesized wheel burst, including accelerated trackpad deltas.
         int count = (int) Math.min(256, Math.abs((long) rows));

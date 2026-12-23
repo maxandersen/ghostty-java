@@ -73,6 +73,7 @@ public class Replay {
                 vt.setDefaultColors(0xffffff,0x101010);
                 if (engine.equals("ours") || engine.equals("links")) {
                     ours = new TerminalView(vt,font);
+                    ours.setAutoResize(false);
                     if (engine.equals("links")) Links.enable(this);
                     cw = (int)ours.cellWidth();
                     ch = (int)ours.cellHeight();

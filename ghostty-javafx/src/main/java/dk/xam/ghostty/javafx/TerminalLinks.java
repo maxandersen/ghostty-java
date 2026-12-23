@@ -50,7 +50,7 @@ public final class TerminalLinks {
             underline.setMouseTransparent(true);
             underline.setStroke(javafx.scene.paint.Color.DEEPSKYBLUE);
             underline.setStrokeLineCap(javafx.scene.shape.StrokeLineCap.BUTT);
-            view.getChildren().add(underline);
+            view.addOverlay(underline);
         }
         for (int y = hit.startRow(); y <= hit.endRow(); y++) {
             double bottom = (y + 1) * view.cellHeight() - 0.5;

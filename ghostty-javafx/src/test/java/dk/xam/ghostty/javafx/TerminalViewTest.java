@@ -30,6 +30,56 @@ class TerminalViewTest {
                 "iVBORw0KGgoAAAANSUhEUgAAIAAAACAACAYAAAByqspZAAAAEUlEQVR4nGP4z8Dwn1tMsQEADiwCwfgI+K0AAAAASUVORK5CYII=")));
     }
 
+    @Test void regionFitsContentAndKeepsPointerCoordinatesRelativeToGrid() throws Exception {
+        var test = new FutureTask<Void>(() -> {
+            try (var t = GhosttyTerminal.create(80, 24); var view = new TerminalView(t)) {
+                int w = (int) view.cellWidth(), h = (int) view.cellHeight();
+                var root = new javafx.scene.layout.BorderPane(view);
+                new javafx.scene.Scene(root);
+                view.setStyle("-fx-padding: 7px 3px 4px 11px; -fx-border-width: 1px; -fx-border-color: red");
+                root.applyCss();
+                assertEquals(80 * w + 16, view.prefWidth(-1));
+                assertEquals(24 * h + 13, view.prefHeight(-1));
+                var sizes = new java.util.ArrayList<TerminalView.TerminalSize>();
+                view.setOnTerminalResize(sizes::add);
+                root.resize(12 * w + 17, 4 * h + 14);
+                root.layout();
+                assertEquals(12, t.columns());
+                assertEquals(4, t.rows());
+                assertEquals(java.util.List.of(new TerminalView.TerminalSize(12, 4, 12*w, 4*h)), sizes);
+                t.write("\033[?1003h\033[?1006h\033[?1016h\033[48;2;200;30;20m ");
+                view.refresh();
+                assertEquals(0xffc81e14, view.snapshot(null, null).getPixelReader().getArgb(12, 8));
+                assertEquals("\033[<35;3;4M", move(view.mouse(), 12 + 3, 8 + 4));
+                root.resize(12 * w + 18, 4 * h + 14);
+                root.layout();
+                assertEquals(1, sizes.size(), "sub-cell resize");
+                view.setAutoResize(false);
+                root.resize(6 * w + 16, 2 * h + 13);
+                root.layout();
+                assertEquals(6 * w + 16, view.snapshot(null, null).getWidth(), "fixed grid must clip");
+                view.resize(0, 0);
+                view.layout();
+                assertEquals(0, view.getBoundsInLocal().getWidth(), "collapsed pane must not paint over its neighbor");
+                root.resize(20 * w + 16, 8 * h + 13);
+                root.layout();
+                assertEquals(12, t.columns());
+                assertEquals(1, sizes.size());
+                view.setAutoResize(true);
+                root.layout();
+                assertEquals(20, t.columns());
+                assertEquals(8, t.rows());
+                view.setFontSize(24);
+                root.layout();
+                assertEquals((int) (20 * w / view.cellWidth()), t.columns());
+                assertEquals(3, sizes.size());
+            }
+            return null;
+        });
+        Platform.runLater(test);
+        test.get(15, TimeUnit.SECONDS);
+    }
+
     @Test void kittyPngRepliesAndPreservesStraightAlpha() {
         try (var t = GhosttyTerminal.create(8, 4)) {
             t.graphics().setStorageLimit(1024 * 1024);
@@ -222,7 +272,7 @@ class TerminalViewTest {
                 t.write("界e\u0301 https://example.com/a.\r\nsrc/App.java:42:3\r\nC:\\src\\A.java:2 #17");
                 view.refresh();
                 var url = links.hoverAt(0, 1);
-                var underline = (javafx.scene.shape.Path) view.getChildren().getLast();
+                var underline = (javafx.scene.shape.Path) view.lookup("Path");
                 assertEquals(4, underline.getElements().size());
                 assertEquals("https://example.com/a", url.target());
                 assertEquals(4, url.startColumn());
@@ -287,6 +337,7 @@ class TerminalViewTest {
                 t.write("\033[?1003h\033[?1006h\033[4m \033[0m\033[6 q");
                 try (var view = new TerminalView(t, Font.font("Monospaced", 16))) {
                     var mouse = view.mouse();
+                    view.setAutoResize(false);
                     var root = new javafx.scene.layout.StackPane(view);
                     stage.setScene(new javafx.scene.Scene(root));
                     stage.show();
@@ -301,7 +352,8 @@ class TerminalViewTest {
                     assertEquals(w + 3, view.cellWidth());
                     assertEquals(h + 5, view.cellHeight());
                     var image = view.snapshot(null, null);
-                    assertEquals(8 * (w + 3), image.getWidth());
+                    assertEquals(8 * (w + 3), view.prefWidth(-1));
+                    assertEquals(view.getWidth(), image.getWidth());
                     var px = image.getPixelReader();
                     assertEquals(0xff00ff00, px.getArgb(w + 6, 1));
                     assertEquals(0xff000000, px.getArgb(w + 7, 1));

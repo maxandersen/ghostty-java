@@ -29,6 +29,7 @@ public final class Playback {
             terminal = GhosttyTerminal.create(80, 24);
             terminal.setDefaultColors(0xdce5f4, 0x131a26);
             view = new TerminalView(terminal);
+            view.setAutoResize(false); // Preserve the recording’s grid.
             var args = getParameters().getRaw();
             boolean png = !args.isEmpty() && args.getFirst().equals("--png");
             var input = png ? args.subList(1, args.size()) : args;

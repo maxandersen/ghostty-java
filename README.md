@@ -150,8 +150,23 @@ view.finishOutput(); // at EOF, publish even an unterminated synchronized frame
 view.close();    // when removing the view; the caller still owns terminal
 ```
 
-The view follows the terminal grid, not the window size. Use one active renderer per
-terminal. The host owns focus: request focus on the view for cursor and text blink.
+The view is a JavaFX `Region`. It prefers the current grid size and fits whole cells
+into the space its parent gives it. Register a callback before layout to forward
+the first size and subsequent grid or cell-size changes to a live backend:
+
+```java
+view.setOnTerminalResize(size -> backend.resize(
+    size.columns(), size.rows(), size.widthPx(), size.heightPx()));
+borderPane.setCenter(view);
+```
+
+The callback runs on the FX thread. Queue blocking work elsewhere. Pixel totals
+cover only the grid in JavaFX logical pixels, excluding insets and partial cells.
+Use `view.setAutoResize(false)` before layout for recordings or remote-controlled
+grids. In that mode call `terminal.resize(...)` and `view.refresh()` yourself;
+a smaller container clips the grid rather than reflowing it.
+
+Use one active renderer per terminal. The host owns focus: request focus on the view for cursor and text blink.
 Blinking text alternates between full and half opacity; already faint text
 alternates between faint and hidden. An unfocused view in a scene shows a hollow cursor. `view.cursor()` exposes the last
 presented position even when hidden; check for null before the first frame and
@@ -186,8 +201,7 @@ view.setFontSize(18); // calls the resolver again
 Return `TerminalFonts.defaults(size)` to delegate discovery to the library, or
 `TerminalFonts.of(font)` to resolve only the siblings of your own regular face.
 Explicit `view.setFont(font)` replaces the resolver with that face and its siblings.
-Only the regular face sets cell dimensions. Zoom repaints the existing terminal;
-the host still resizes the terminal and PTY. Common single and double box rules, Unicode Block Elements and solid Powerline
+Only the regular face sets cell dimensions. Zoom refits the existing terminal on the next layout by default. Common single and double box rules, Unicode Block Elements and solid Powerline
 separators are drawn on the grid, independent of the installed font.
 
 Map specific code points to a different face without changing the grid. For
@@ -205,14 +219,13 @@ zoom. This is explicit mapping, not automatic detection of missing glyphs.
 
 #### Grid styling
 
-For breathing room *around* a terminal, put the view in a JavaFX `StackPane`
-and apply `-fx-padding` to that wrapper. The view itself is a fixed-grid
-`Group`, not a resizable `Region`. For spacing *inside* the grid, use a
-stylesheet on the scene or the same declarations in `view.setStyle(...)`:
+Set standard JavaFX padding, borders and backgrounds directly on the view.
+Padding and borders reduce the space available for cells. Use the `-gt-*`
+properties for styling inside the grid:
 
 ```css
-.terminal-frame { -fx-padding: 8px 12px; }
 .terminal-view {
+    -fx-padding: 8px 12px;
     -gt-cell-width-adjust: 1px;
     -gt-cell-height-adjust: 4px;
     -gt-baseline-offset: -1px;
@@ -226,8 +239,7 @@ stylesheet on the scene or the same declarations in `view.setStyle(...)`:
 Widths and heights are adjustments to the font measurement, rounded to whole
 logical pixels. Positive offsets move down. Decoration thickness controls
 underline, overline and strike. Cursor thickness applies to bars and underlines.
-Box thickness defaults to automatic (0). Apply CSS before measuring the grid
-for the PTY; the host must subtract its own padding and resize on metric changes.
+Box thickness defaults to automatic (0). Layout accounts for CSS changes before notifying the resize listener.
 
 Grapheme widths and glyph rendering are independent. Before feeding output, use
 `terminal.setDefaultMode(TerminalMode.GRAPHEME_CLUSTER, true)` to cluster joined
@@ -314,8 +326,9 @@ limits encoded data to 64 MiB. The ImageIO decoder rejects dimensions over
 Headless hosts can supply their own `KittyGraphics.installPngDecoder(...)`;
 the VT module has no ImageIO dependency.
 
-For each terminal, call `terminal.resize(columns, rows, cellWidthPx, cellHeightPx)`
-and `terminal.graphics().setStorageLimit(64L * 1024 * 1024)` before feeding image data.
+Call `terminal.graphics().setStorageLimit(64L * 1024 * 1024)` before feeding image data.
+Let layout establish cell geometry first or, for a fixed grid, call
+`terminal.resize(columns, rows, cellWidthPx, cellHeightPx)` yourself.
 Raw RGB/RGBA and zlib-compressed raw uploads work without a PNG decoder.
 The view draws fixed above-text placements and Unicode placeholders
 (`U=1`, U+10EEEE). libghostty resolves the placeholder IDs, diacritics and
@@ -331,7 +344,7 @@ Use `view.mouse()` on the FX thread. It uses the grid from the last `view.refres
 Initialize it before forwarding application output. With a PTY writer registered,
 CSI 16 t then reports JavaFX cell dimensions in the same logical pixels as SGR 1016
 mouse coordinates. Without mouse geometry, size replies use the cell size from resize.
-Install handlers on the view, not the scene, so coordinates are local to the grid.
+Install handlers on the view, not the scene, so the adapter can subtract the view’s insets.
 Here the host reserves Shift for selection and scrolling history:
 
 ```java
@@ -432,6 +445,6 @@ More: [docs/native-build.md](docs/native-build.md), [docs/architecture.md](docs/
 
 ## How is this different from…
 
-* **GhosttyFX**: a JavaFX terminal *widget*. This is a UI-free library a widget could be built on.
+* **GhosttyFX**: a JavaFX terminal widget that manages a backend session. Here the headless model, JavaFX view and application-owned transport have independent lifetimes.
 * **IntelliJ's terminal emulator**: a Kotlin/IntelliJ-platform emulator with its own model. This
   delegates all emulation to libghostty-vt and keeps no screen model of its own.

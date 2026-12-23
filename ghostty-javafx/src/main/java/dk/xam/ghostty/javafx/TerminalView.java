@@ -23,6 +23,7 @@ import javafx.css.StyleablePropertyFactory;
 import javafx.geometry.VPos;
 import javafx.scene.input.Clipboard;
 import javafx.scene.Group;
+import javafx.scene.layout.Region;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.image.PixelFormat;
 import javafx.scene.image.WritableImage;
@@ -43,12 +44,12 @@ import java.util.function.DoubleFunction;
 import java.util.function.Predicate;
 
 /**
- * Fixed-grid output view. The host owns the terminal and calls refresh on the FX thread
+ * Resizable terminal grid. The host owns the terminal and calls refresh on the FX thread
  * after writes or resizes. Closing this view releases only its render state and canvas.
  */
-public final class TerminalView extends Group implements AutoCloseable {
+public final class TerminalView extends Region implements AutoCloseable {
     private static final StyleablePropertyFactory<TerminalView> CSS =
-            new StyleablePropertyFactory<>(Group.getClassCssMetaData());
+            new StyleablePropertyFactory<>(Region.getClassCssMetaData());
     private static final CssMetaData<TerminalView, Number> CELL_WIDTH_ADJUST =
             CSS.createSizeCssMetaData("-gt-cell-width-adjust", v -> v.widthAdjust, 0);
     private static final CssMetaData<TerminalView, Number> CELL_HEIGHT_ADJUST =
@@ -89,10 +90,70 @@ public final class TerminalView extends Group implements AutoCloseable {
         };
     }
 
-    @Override protected void layoutChildren() {
-        if (repaintAll && !state.isClosed() && !terminal.isClosed()) refresh();
-        super.layoutChildren();
+    /** Whole cells and the pixels they occupy, excluding padding, borders and leftover space. */
+    public record TerminalSize(int columns, int rows, int widthPx, int heightPx) {}
+
+    private final Group grid = new Group();
+    private boolean autoResize = true;
+    private TerminalSize fitted;
+    private Consumer<TerminalSize> onTerminalResize;
+
+    public boolean isAutoResize() { return autoResize; }
+
+    /** Disable for recordings or sessions whose grid is controlled elsewhere. */
+    public void setAutoResize(boolean enabled) {
+        if (autoResize == enabled) return;
+        autoResize = enabled;
+        fitted = null;
+        requestLayout();
     }
+
+    /** Called on the FX thread after fitting the model, including the first non-empty layout. */
+    public void setOnTerminalResize(Consumer<TerminalSize> listener) {
+        onTerminalResize = listener;
+    }
+
+    @Override protected double computePrefWidth(double h) {
+        return snappedLeftInset() + canvas.getWidth() + snappedRightInset();
+    }
+
+    @Override protected double computePrefHeight(double w) {
+        return snappedTopInset() + canvas.getHeight() + snappedBottomInset();
+    }
+
+    @Override protected void layoutChildren() {
+        if (state.isClosed() || terminal.isClosed()) return;
+        double x = snappedLeftInset(), y = snappedTopInset();
+        grid.setLayoutX(x);
+        grid.setLayoutY(y);
+        if (mouse != null) mouse.origin(x, y);
+        double w = getWidth() - x - snappedRightInset();
+        double h = getHeight() - y - snappedBottomInset();
+        if (autoResize && w > 0 && h > 0) {
+            int cols = Math.clamp((int) (w / width), 1, 65535);
+            int rows = Math.clamp((int) (h / height), 1, 65535);
+            int pw = (int) (cols * width), ph = (int) (rows * height);
+            if (fitted == null || fitted.columns() != cols || fitted.rows() != rows
+                    || fitted.widthPx() != pw || fitted.heightPx() != ph) {
+                terminal.resize(cols, rows, (int) width, (int) height);
+                fitted = new TerminalSize(cols, rows, pw, ph);
+                refresh();
+                if (onTerminalResize != null) onTerminalResize.accept(fitted);
+            }
+        }
+        if (repaintAll) refresh();
+        // An unattached, unsized view still produces a full-grid snapshot.
+        boolean laidOut = getScene() != null || getWidth() > 0 || getHeight() > 0;
+        grid.setVisible(!laidOut || (w > 0 && h > 0));
+        if (laidOut && grid.isVisible() && (w < canvas.getWidth() || h < canvas.getHeight())) {
+            var clip = grid.getClip() instanceof Rectangle r ? r : new Rectangle();
+            clip.setWidth(Math.max(0, w));
+            clip.setHeight(Math.max(0, h));
+            grid.setClip(clip);
+        } else grid.setClip(null);
+    }
+
+    void addOverlay(javafx.scene.Node overlay) { grid.getChildren().add(overlay); }
 
     private final Canvas canvas = new Canvas();
     private static final int KITTY_PLACEHOLDER = 0x10eeee;
@@ -197,7 +258,9 @@ public final class TerminalView extends Group implements AutoCloseable {
         cursorGlyph.setTextOrigin(VPos.CENTER);
         cursorGlyph.setClip(glyphClip);
         cursorGlyph.setVisible(false);
-        getChildren().addAll(canvas, cursor, cursorGlyph);
+        grid.setManaged(false);
+        grid.getChildren().addAll(canvas, cursor, cursorGlyph);
+        getChildren().add(grid);
         focusedProperty().addListener(_ -> updateBlink());
         sceneProperty().addListener(_ -> updateBlink());
         visibleProperty().addListener(_ -> updateBlink());
@@ -240,7 +303,7 @@ public final class TerminalView extends Group implements AutoCloseable {
         setFontSize(font.getSize());
     }
 
-    /** Remeasure and repaint the current grid. The host still owns PTY and grid resizing. */
+    /** Remeasure and repaint the current grid. Layout refits the grid unless auto-resize is disabled. */
     public void setFontSize(double size) {
         if (!Double.isFinite(size) || size <= 0) throw new IllegalArgumentException("Invalid font size");
         var resolved = fontResolver.apply(size);
@@ -252,6 +315,7 @@ public final class TerminalView extends Group implements AutoCloseable {
         fontHeight = sample.getLayoutBounds().getHeight();
         fonts = resolved;
         updateMetrics();
+        requestLayout();
         refresh();
     }
 
@@ -279,6 +343,7 @@ public final class TerminalView extends Group implements AutoCloseable {
     public TerminalMouse mouse() {
         if (mouse == null) {
             mouse = new TerminalMouse(terminal, this::refresh);
+            mouse.origin(grid.getLayoutX(), grid.getLayoutY());
             mouse.resize((int) canvas.getWidth(), (int) canvas.getHeight(), (int) width, (int) height);
         }
         return mouse;
@@ -332,6 +397,7 @@ public final class TerminalView extends Group implements AutoCloseable {
         double w = width * state.columns(), h = height * state.rows();
         if (canvas.getWidth() != w || canvas.getHeight() != h) {
             repaintAll = true;
+            requestLayout();
             canvas.setWidth(w);
             canvas.setHeight(h);
             if (mouse != null) mouse.resize((int) w, (int) h, (int) width, (int) height);
@@ -365,7 +431,7 @@ public final class TerminalView extends Group implements AutoCloseable {
                     && p.kittyKind() == ImagePlacement.KittyPlacementKind.FIXED)) placements.add(p);
         });
         if (placements.isEmpty()) {
-            if (images != null) getChildren().remove(images);
+            if (images != null) grid.getChildren().remove(images);
             images = null;
             previousTextures = Map.of();
             return;
@@ -373,7 +439,7 @@ public final class TerminalView extends Group implements AutoCloseable {
         if (images == null) {
             images = new Canvas();
             images.setMouseTransparent(true);
-            getChildren().add(1, images);
+            grid.getChildren().add(1, images);
         }
         images.setWidth(w);
         images.setHeight(h);
@@ -674,6 +740,8 @@ public final class TerminalView extends Group implements AutoCloseable {
         canvas.setHeight(0);
         images = null;
         previousTextures = Map.of();
+        onTerminalResize = null;
+        grid.getChildren().clear();
         getChildren().clear();
     }
 }
