@@ -1,6 +1,9 @@
 package dk.xam.ghostty.vt;
 
+import dk.xam.ghostty.vt.ffm.GhosttyLibrary;
 import dk.xam.ghostty.vt.ffm.generated.GhosttyString;
+import dk.xam.ghostty.vt.ffm.generated.GhosttySysDecodePngFn;
+import dk.xam.ghostty.vt.ffm.generated.GhosttySysImage;
 
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
@@ -25,11 +28,67 @@ import static java.lang.foreign.ValueLayout.*;
  * the callback while holding the terminal lock; {@link #copyPixels} returns an owned copy.
  *
  * <p>Graphics are off until a storage limit is set ({@link #setStorageLimit(long)}). PNG payloads
- * require a host PNG decoder installed via {@code ghostty_sys_set(GHOSTTY_SYS_OPT_DECODE_PNG)}
- * (raw bindings; this facade deliberately ships no image decoder). Raw RGB/RGBA (f=24/32) and
+ * require a host decoder installed via {@link #installPngDecoder}. Raw RGB/RGBA (f=24/32) and
  * zlib-compressed payloads work without one.
  */
 public final class KittyGraphics {
+    /** Straight (not premultiplied) 8-bit RGBA, top row first, without padding. */
+    public record DecodedPng(int width, int height, byte[] rgba) {}
+
+    /** Called synchronously on the writing thread. Do not re-enter the terminal. */
+    @FunctionalInterface
+    public interface PngDecoder {
+        /** Return null or throw to reject an invalid or oversized image. */
+        DecodedPng decode(byte[] png) throws Exception;
+    }
+
+    private static PngDecoder installed;
+
+    /**
+     * Install once at startup, before other threads use libghostty. The native hook is
+     * process-wide, not per terminal. Encoded input is limited to 64 MiB. The decoder must be
+     * thread-safe and bound its own allocations before decoding untrusted dimensions.
+     */
+    public static synchronized void installPngDecoder(PngDecoder decoder) {
+        java.util.Objects.requireNonNull(decoder);
+        if (installed == decoder) return;
+        if (installed != null) throw new IllegalStateException("PNG decoder already installed");
+        GhosttyLibrary.load();
+        var stub = GhosttySysDecodePngFn.allocate(
+                (_, allocator, data, length, out) -> decode(decoder, allocator, data, length, out),
+                Arena.global());
+        GhosttyException.check(ghostty_sys_set(GHOSTTY_SYS_OPT_DECODE_PNG(), stub),
+                "ghostty_sys_set(DECODE_PNG)");
+        installed = decoder;
+    }
+
+    private static boolean decode(PngDecoder decoder, MemorySegment allocator, MemorySegment data,
+                                  long length, MemorySegment out) {
+        try {
+            if (length <= 0 || length > 64L * 1024 * 1024) return false;
+            var image = decoder.decode(data.reinterpret(length).toArray(JAVA_BYTE));
+            if (image == null || image.width <= 0 || image.height <= 0) return false;
+            int size = image.rgba.length;
+            if (size % 4 != 0 || (long) image.width * image.height != size / 4) return false;
+            var result = out.reinterpret(GhosttySysImage.sizeof());
+            GhosttySysImage.width(result, image.width);
+            GhosttySysImage.height(result, image.height);
+            GhosttySysImage.data_len(result, size);
+            var pixels = ghostty_alloc(allocator, size);
+            if (pixels.address() == 0) return false;
+            try {
+                MemorySegment.copy(image.rgba, 0, pixels.reinterpret(size), JAVA_BYTE, 0, size);
+                GhosttySysImage.data(result, pixels);
+                return true; // libghostty owns the allocation from here
+            } catch (Throwable failure) {
+                ghostty_free(allocator, pixels, size);
+                throw failure;
+            }
+        } catch (Throwable failure) {
+            return false; // No exception may escape an FFM upcall.
+        }
+    }
+
     private final GhosttyTerminal t;
 
     KittyGraphics(GhosttyTerminal t) {

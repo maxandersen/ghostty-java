@@ -18,8 +18,36 @@ import static dk.xam.ghostty.javafx.TerminalMouseTest.pointer;
 import static org.junit.jupiter.api.Assertions.*;
 
 class TerminalViewTest {
-    @BeforeAll static void start() { Platform.startup(() -> {}); }
+    @BeforeAll static void start() {
+        KittyPng.install();
+        Platform.startup(() -> {});
+    }
     @AfterAll static void stop() { Platform.exit(); }
+
+    @Test void kittyPngRejectsOversizedHeaderBeforeReadingPixels() throws Exception {
+        // Valid 8192 x 8192 IHDR followed by only two pixels.
+        assertNull(KittyPng.decode(java.util.Base64.getDecoder().decode(
+                "iVBORw0KGgoAAAANSUhEUgAAIAAAACAACAYAAAByqspZAAAAEUlEQVR4nGP4z8Dwn1tMsQEADiwCwfgI+K0AAAAASUVORK5CYII=")));
+    }
+
+    @Test void kittyPngRepliesAndPreservesStraightAlpha() {
+        try (var t = GhosttyTerminal.create(8, 4)) {
+            t.graphics().setStorageLimit(1024 * 1024);
+            var replies = new java.io.ByteArrayOutputStream();
+            t.effects().onWritePty(replies::writeBytes);
+            t.write("\033_Ga=t,f=100,i=42;bm90LXBuZw==\033\\");
+            assertTrue(replies.toString().contains("EINVAL"));
+            assertTrue(t.graphics().image(42).isEmpty());
+            replies.reset();
+            t.write("\033_Ga=t,f=100,i=42;iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAEUlEQVR4nGP4z8Dwn1tMsQEADiwCwfgI+K0AAAAASUVORK5CYII=\033\\");
+            assertEquals("\033_Gi=42;OK\033\\", replies.toString());
+            var image = t.graphics().image(42).orElseThrow();
+            assertEquals(2, image.width());
+            assertEquals(1, image.height());
+            assertArrayEquals(new byte[]{-1, 0, 0, -1, 11, 22, 33, -128},
+                    t.graphics().copyPixels(42).orElseThrow());
+        }
+    }
 
     @Test void kittyReplacementAndDeletionReachTheCanvas() throws Exception {
         var test = new FutureTask<Void>(() -> {

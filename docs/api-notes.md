@@ -95,7 +95,7 @@ hold, reset, resize-window, unknown sequence, program status.
 * Storage handle: `ghostty_terminal_get(t, DATA_KITTY_GRAPHICS, &g)` — borrowed until next
   mutating call. `ghostty_kitty_graphics_image(g, id)` → borrowed image handle (same rule).
 * `IMAGE_DATA_PIXELS` → `GhosttyString` of fully decoded pixels in `IMAGE_DATA_FORMAT`
-  (PNG/zlib decoded at transmission; PNG needs a host decoder via `ghostty_sys_set(DECODE_PNG)`).
+  (PNG/zlib decoded at transmission; PNG needs `KittyGraphics.installPngDecoder` at startup, e.g. `KittyPng.install()` in JavaFX).
 * Three different generations: storage (`KITTY_GRAPHICS_DATA_GENERATION`: send/place/delete),
   per-image (`IMAGE_DATA_GENERATION`: pixel/frame changes), render placements
   (`RENDER_STATE_DATA_IMAGE_PLACEMENTS_GENERATION`: list changed, incl. scrolling) ✔.

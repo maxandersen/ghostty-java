@@ -306,11 +306,19 @@ URI against the captured grid.
 
 ### Kitty images in JavaFX
 
-Call `terminal.resize(columns, rows, cellWidthPx, cellHeightPx)` and
-`terminal.graphics().setStorageLimit(64L * 1024 * 1024)` before feeding image data.
-The view draws fixed, above-text RGB and RGBA placements, including zlib-compressed
-frames. Use explicit cell extents (`c` and `r`). This does not add a PNG decoder,
-support negative layers or schedule animation ticks.
+For PNG uploads (`f=100`), call `KittyPng.install()` once at application startup,
+before any other thread uses libghostty. The native decoder is process-wide.
+It runs ImageIO on the terminal writer's thread, not a JavaFX task. The bridge
+limits encoded data to 64 MiB. The ImageIO decoder rejects dimensions over
+16,384 or more than 16,777,216 pixels before allocating the raster.
+Headless hosts can supply their own `KittyGraphics.installPngDecoder(...)`;
+the VT module has no ImageIO dependency.
+
+For each terminal, call `terminal.resize(columns, rows, cellWidthPx, cellHeightPx)`
+and `terminal.graphics().setStorageLimit(64L * 1024 * 1024)` before feeding image data.
+Raw RGB/RGBA and zlib-compressed raw uploads work without a PNG decoder.
+The view draws fixed, above-text placements. Negative layers and animation
+scheduling are not supported.
 
 ### Mouse input
 

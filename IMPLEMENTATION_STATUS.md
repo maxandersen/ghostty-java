@@ -24,7 +24,7 @@ Date: 2026-11-12 · Version 0.1.0-SNAPSHOT · Primary platform: macOS 26.0.1 / A
 | M0 verify & bootstrap | **Done** |
 | M1 minimal end-to-end library | **Done** (exit criteria met on osx-aarch64) |
 | M2 host integration & rendering | **Done for the wrapped subset**; remaining callbacks are raw-only |
-| M3 Kitty graphics & animation | **Done** (no-UI fixture tests; PNG needs a host decoder — raw API) |
+| M3 Kitty graphics & animation | **Done** (no-UI fixture tests; PNG needs a host decoder) |
 | M4 portable release | **Partial**: 4 of 6 platforms verified in CI (https://github.com/maxandersen/ghostty-java/actions/runs/43278548345); Windows verified locally, Windows CI and Central release pending |
 
 ### Implemented (with tests)
@@ -167,7 +167,7 @@ The first CI runs found three real problems, all fixed:
 | License review for redistributed binaries | Statically linked third-party code (simdutf, wuffs, highway, …) fetched by the Zig build needs a NOTICE review before publishing `ghostty-vt-natives`. |
 | macOS notarization | Binaries are ad-hoc linker-signed only. |
 | Facade coverage of remaining callbacks | clipboard read/write (OSC 52), enquiry, XTVERSION, size/color-scheme/device-attribute queries, notifications, progress, semantic prompt, render hold — available via raw bindings only. |
-| Facade coverage of other subsystems | general formatting, selection gesture handles, search, snapshot/restore, OSC/SGR parsers, tracked grid refs, overscan, `vt_write_until`, compression, custom allocator, `sys` (log/PNG decoder) — raw only. |
+| Facade coverage of other subsystems | general formatting, selection gesture handles, search, snapshot/restore, OSC/SGR parsers, tracked grid refs, overscan, `vt_write_until`, compression, custom allocator, `sys` logging — raw only. |
 | Overscan | `RenderState` assumes no overscan (rows == viewport); setting overscan via the raw API breaks the row index mapping. |
-| Kitty PNG | Needs a host PNG decoder via `ghostty_sys_set(DECODE_PNG)`; intentionally no decoder in core. |
+| Kitty PNG | Install `KittyPng.install()` from the JavaFX module or supply a host decoder via `KittyGraphics.installPngDecoder`. |
 | JBang scripts, native-image, Tamboui adapter | Optional extensions (plan §13), not started. |
