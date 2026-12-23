@@ -4,7 +4,7 @@ from pathlib import Path
 
 
 def child():
-    from ikup.testing import cli, context
+    from ikup.testing import context
     control = socket.socket(fileno=int(os.environ["CAPTURE_FD"]))
     cw, ch = control.recv(2, socket.MSG_WAITALL)
     fcntl.ioctl(1, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 80, 80*cw, 24*ch))
@@ -28,37 +28,80 @@ def child():
 
     context.TestingContext.dump_unexpected_responses = unexpected
     context.take_screenshot = capture
+    suite(cw, ch, *sys.argv[2:])
+
+
+def native(data, root, *tests):
+    """Run inside a borderless X11 terminal, not the Java PTY."""
+    import time
+    from ikup.testing import context
+    rows, cols, width, height = struct.unpack("HHHH", fcntl.ioctl(1, termios.TIOCGWINSZ, bytes(8)))
+    if (cols, rows) != (80, 24) or not width or not height or width % cols or height % rows:
+        raise SystemExit(f"expected 80x24 with whole pixel cells, got {cols}x{rows} {width}x{height}px")
+
+    def capture(filename, **kwargs):
+        # The default ikup delay can still capture the preceding software GL frame.
+        time.sleep(0.8)
+        subprocess.run(["import", "-window", os.environ["WINDOWID"], "-crop",
+                        f"{width}x{height}+0+0", "+repage", "-depth", "8", filename], check=True)
+
+    context.take_screenshot = capture
+    suite(width // cols, height // rows, data, root, *tests)
+
+
+def suite(cw, ch, data, root, *tests):
+    from ikup.testing import cli
     # Direct conversion would open deliberately invalid paths (including /dev/urandom)
     # in the sender, not exercise the emulator's file access policy.
-    sys.argv[1:] = ["run", "--cell-size", f"{cw}x{ch}", "--force-direct-transmission",
-                    "--data-dir", sys.argv[2], "-o", sys.argv[3], *sys.argv[4:],
+    sys.argv[1:] = ["run", "--term-size", "80x24", "--cell-size", f"{cw}x{ch}", "--force-direct-transmission",
+                    "--data-dir", data, "-o", root, *tests,
                     "--exclude", "response.error_transmit*", "uploading.restore_file",
                     "uploading.tempfile_png", "uploading.shm_*"]
     cli.main()
 
 
-def report(root):
+def report(root, *references):
+    from urllib.parse import quote
     cases = json.loads((root / "report.json").read_text())
-    with (root / "index.html").open("w") as page:
+    labels = ["Ghostty Java", "GhosttyFX (mirror)"]
+    runs = {labels[0]: {t["name"]: t for t in cases}}
+    for label, directory in zip(("Kitty", "Ghostty"), references):
+        tests = json.loads((directory / "report.json").read_text())
+        runs[label] = {t["name"]: t for t in tests}
+        if {name: t["screenshots"] for name, t in runs[label].items()} != {
+                t["name"]: t["screenshots"] for t in cases}:
+            raise ValueError(f"{label}: different cases or screenshot checkpoints")
+        labels.append(label)
+
+    with (root / ("compare.html" if references else "index.html")).open("w") as page:
         print('<meta charset=utf-8><title>Kitty graphics</title><style>body{font:16px sans-serif;'
-              'background:#222;color:white}img{width:49%}header{position:sticky;top:0;'
-              'background:#333;padding:10px}b{color:salmon}</style>'
-              '<header>Ghostty Java (left) · GhosttyFX (right) · replies from left only</header>', file=page)
+              'background:#222;color:white}img{width:100%}header{position:sticky;top:0;'
+              'background:#333;padding:10px}b{color:salmon}section{display:grid;'
+              'grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}a{color:skyblue}</style>'
+              '<header>Ghostty Java answers for the JavaFX pair. Native terminals run independently.'
+              ' Visual cases may have no assertions.</header>', file=page)
         for test in cases:
-            print("<h2>", html.escape(test["name"]), "</h2>", file=page)
-            for error in test["errors"]:
-                print("<b>", html.escape(str(error)), "</b><br>", file=page)
+            name = test["name"]
+            print(f'<h2 id="{html.escape(name)}">{html.escape(name)}</h2>', file=page)
+            for label, run in runs.items():
+                for error in run[name]["errors"]:
+                    print(f"<b>{label}: {html.escape(str(error))}</b><br>", file=page)
             if test.get("unexpected"):
-                print("<b>Unexpected replies:</b>", len(test["unexpected"]),
+                print("<b>Unexpected Ghostty Java replies:</b>", len(test["unexpected"]),
                       html.escape(test["unexpected"][0]), file=page)
             for frame in test["screenshots"]:
                 path = Path(frame["filename"])
-                print("<p>", html.escape(frame["description"]), "</p>", file=page)
-                for image in (path, path.with_suffix(".fx.png")):
-                    url = html.escape(str(image))
-                    print(f'<a href="{url}"><img loading="lazy" src="{url}"></a>', file=page)
-    print(root / "index.html", len(cases), "cases,", sum(len(t["screenshots"]) for t in cases),
-          "snapshot pairs,", sum(bool(t["errors"]) for t in cases), "cases with assertions failing")
+                print("<p>", frame["index"], html.escape(frame["description"]), "</p><section>", file=page)
+                images = [root / path, root / path.with_suffix(".fx.png"), *(r / path for r in references)]
+                for label, image in zip(labels, images):
+                    if not image.is_file():
+                        raise FileNotFoundError(image)
+                    url = quote(os.path.relpath(image, root))
+                    print(f'<a href="{url}">{label}<img loading="lazy" alt="{label}" src="{url}"></a>', file=page)
+                print("</section>", file=page)
+    print(page.name, len(cases), "cases,", sum(len(t["screenshots"]) for t in cases),
+          "checkpoints; cases with errors:", {k: sum(bool(t["errors"]) for t in run.values())
+                                              for k, run in runs.items()})
 
 
 def run(data, root, tests):
@@ -152,7 +195,11 @@ def run(data, root, tests):
 if __name__ == "__main__":
     if sys.argv[1:2] == ["--child"]:
         child()
-    elif len(sys.argv) < 4:
+    elif sys.argv[1:2] == ["--compare"] and len(sys.argv) == 5:
+        report(*map(Path, sys.argv[2:]))
+    elif sys.argv[1:2] == ["--native"] and len(sys.argv) >= 5:
+        native(*sys.argv[2:])
+    elif len(sys.argv) < 4 or sys.argv[1].startswith("-"):
         raise SystemExit("usage: kitty_suite.py DATA_DIR NEW_REPORT_DIR TEST_PATTERN ...")
     else:
         run(Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3:])

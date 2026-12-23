@@ -103,6 +103,42 @@ pick other transports. Use isolated directories and an external time/memory
 limit for stress patterns. The driver buffers at most 1 MiB of unsent
 replies; it does not exercise a real host's PTY writer or shutdown path.
 
+### Add native Kitty and Ghostty screenshots
+
+Inside each **X11** terminal run the same patterns with the same ikup
+checkout and data as the Java pair. Use a fresh output directory per run.
+For example, with `bench`, `python` (venv interpreter), and `data` set to
+absolute paths, and an isolated X display at 96 dpi:
+
+```bash
+cases=(uploading.direct_png placement.multisize_placeholder)
+"$python" "$bench/kitty_suite.py" "$data" java-run "${cases[@]}"
+kitty --config NONE -o remember_window_size=no -o initial_window_width=80c \
+  -o initial_window_height=24c -o font_family='DejaVu Sans Mono' -o font_size=12 \
+  -o hide_window_decorations=yes -o window_padding_width=0 \
+  "$python" "$bench/kitty_suite.py" --native "$data" "$PWD/kitty-run" "${cases[@]}"
+GDK_BACKEND=x11 ghostty --config-default-files=false --gtk-single-instance=false \
+  --window-decoration=false --window-padding-x=0 --window-padding-y=0 \
+  --window-width=80 --window-height=24 --font-family='DejaVu Sans Mono' \
+  --font-size=12 --background=000000 --foreground=ffffff \
+  -e "$python" "$bench/kitty_suite.py" --native "$data" "$PWD/ghostty-run" "${cases[@]}"
+"$python" "$bench/kitty_suite.py" --compare java-run kitty-run ghostty-run
+```
+
+Open `java-run/compare.html` with all three directories in place. The
+generator checks case names and checkpoint metadata, not visual equality.
+Each native terminal answers its own queries; only the Java pair shares
+a byte stream. Compare placements, not font rasterization or cursor phase.
+
+Capture uses ImageMagick `import` on the terminal's `WINDOWID`, cropped at
+the top left to the PTY's reported pixel dimensions without scaling.
+Use unobscured, unpadded windows. Check the first and last frames:
+the extra 800 ms after ikup's wait helps with slow software GL but isn't
+a presentation fence. The Fedora ARM64 Xvfb run used Kitty 0.51.1 and
+Ghostty 1.4.0 (GTK, software GL), both 80×24 at 10×19 pixels. The latter
+AppImage needed Mesa GL/GLSL version overrides (4.5/450); check for shader
+errors and blank frames before treating screenshots as evidence.
+
 ## Link detection
 
 Run `bash benchmarks/run.sh --links` after building the JavaFX modules. No
