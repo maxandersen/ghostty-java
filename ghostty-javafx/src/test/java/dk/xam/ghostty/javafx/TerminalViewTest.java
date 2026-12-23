@@ -49,6 +49,41 @@ class TerminalViewTest {
         }
     }
 
+    @Test void kittyPlaceholderRowsFollowTextAndDisappearOnDeletion() throws Exception {
+        var test = new FutureTask<Void>(() -> {
+            try (var t = GhosttyTerminal.create(8, 4);
+                 var view = new TerminalView(t)) {
+                int w = (int) view.cellWidth(), h = (int) view.cellHeight();
+                t.resize(8, 4, w, h);
+                t.graphics().setStorageLimit(1024 * 1024);
+                // Red top half, blue bottom half. Foreground encodes image 42, underline placement 7.
+                t.write("\033[?25l\033_Ga=T,U=1,i=42,p=7,c=2,r=2,s=1,v=2,f=24;/wAAAAD/\033\\");
+                String marker = Character.toString(0x10eeee);
+                t.write("\033[38;2;0;0;42;58;2;0;0;7m\033[2;2H" + marker + "\u0305\u0305" + marker
+                        + "\033[3;2H" + marker + "\u030d\u0305" + marker + "\033[0m");
+                view.refresh();
+                var pixels = view.snapshot(null, null).getPixelReader();
+                int bg = pixels.getArgb(0, 0);
+                assertEquals(0xffff0000, pixels.getArgb(2 * w, h + h / 2));
+                assertEquals(0xff0000ff, pixels.getArgb(2 * w, 2 * h + h / 2));
+                t.write("\033[S");
+                view.refresh();
+                pixels = view.snapshot(null, null).getPixelReader();
+                assertEquals(0xff0000ff, pixels.getArgb(2 * w, h + h / 2));
+                assertEquals(bg, pixels.getArgb(2 * w, 2 * h + h / 2));
+                t.write("\033_Ga=d,d=I,i=42\033\\");
+                assertTrue(t.graphics().image(42).isEmpty());
+                view.refresh();
+                pixels = view.snapshot(null, null).getPixelReader();
+                for (int y = 0; y < 2 * h; y++)
+                    for (int x = w; x < 3 * w; x++) assertEquals(bg, pixels.getArgb(x, y));
+            }
+            return null;
+        });
+        Platform.runLater(test);
+        test.get(10, TimeUnit.SECONDS);
+    }
+
     @Test void kittyThinSlicesDoNotStretchToWholeCells() throws Exception {
         var test = new FutureTask<Void>(() -> {
             try (var t = GhosttyTerminal.create(8, 4);

@@ -317,8 +317,10 @@ the VT module has no ImageIO dependency.
 For each terminal, call `terminal.resize(columns, rows, cellWidthPx, cellHeightPx)`
 and `terminal.graphics().setStorageLimit(64L * 1024 * 1024)` before feeding image data.
 Raw RGB/RGBA and zlib-compressed raw uploads work without a PNG decoder.
-The view draws fixed, above-text placements. Negative layers and animation
-scheduling are not supported.
+The view draws fixed above-text placements and Unicode placeholders
+(`U=1`, U+10EEEE). libghostty resolves the placeholder IDs, diacritics and
+visible row crops; the view uploads each image once per redraw. Relative
+placements, general negative layers and animation scheduling are not supported.
 
 ### Mouse input
 

@@ -93,6 +93,7 @@ public final class TerminalView extends Group implements AutoCloseable {
     }
 
     private final Canvas canvas = new Canvas();
+    private static final int KITTY_PLACEHOLDER = 0x10eeee;
     private Canvas images;
     private long placementGeneration;
     private final Rectangle cursor = new Rectangle();
@@ -350,8 +351,10 @@ public final class TerminalView extends Group implements AutoCloseable {
         placementGeneration = generation;
         var placements = new java.util.ArrayList<ImagePlacement>();
         state.forEachImage(p -> {
-            if (p.isKitty() && p.layer() == ImagePlacement.ImageLayer.ABOVE_TEXT
-                    && p.kittyKind() == ImagePlacement.KittyPlacementKind.FIXED) placements.add(p);
+            if (!p.isKitty()) return;
+            if (p.kittyKind() == ImagePlacement.KittyPlacementKind.VIRTUAL
+                    || (p.layer() == ImagePlacement.ImageLayer.ABOVE_TEXT
+                    && p.kittyKind() == ImagePlacement.KittyPlacementKind.FIXED)) placements.add(p);
         });
         if (placements.isEmpty()) {
             if (images != null) getChildren().remove(images);
@@ -373,33 +376,47 @@ public final class TerminalView extends Group implements AutoCloseable {
         int cw = state.cellWidthPx(), ch = state.cellHeightPx();
         double sx = cw == 0 ? 1 : width / cw;
         double sy = ch == 0 ? 1 : height / ch;
+        // libghostty emits one virtual placement per row run. Upload each image once per paint.
+        var textures = new java.util.HashMap<Integer, WritableImage>();
         for (var p : placements) {
-            storage.withPixels(p.imageId(), pixels -> {
-                var image = storage.image(p.imageId()).orElseThrow();
-                if (image.generation() != p.imageGeneration()) return;
-                int iw = image.width(), ih = image.height();
-                var rgb = image.format() == KittyImage.PixelFormat.RGB;
-                if (!rgb && image.format() != KittyImage.PixelFormat.RGBA) return;
-                var texture = new WritableImage(iw, ih);
-                if (rgb) {
-                    texture.getPixelWriter().setPixels(0, 0, iw, ih, PixelFormat.getByteRgbInstance(),
-                            pixels.asByteBuffer(), 3 * iw);
-                } else {
-                    byte[] bgra = pixels.toArray(java.lang.foreign.ValueLayout.JAVA_BYTE);
-                    for (int i = 0; i < bgra.length; i += 4) {
-                        byte red = bgra[i];
-                        bgra[i] = bgra[i + 2];
-                        bgra[i + 2] = red;
-                    }
-                    texture.getPixelWriter().setPixels(0, 0, iw, ih, PixelFormat.getByteBgraInstance(),
-                            bgra, 0, 4 * iw);
-                }
-                g.drawImage(texture, p.sourceX(), p.sourceY(), p.sourceWidth(), p.sourceHeight(),
-                        p.viewportColumn() * width + p.cellOffsetX() * sx,
-                        p.viewportRow() * height + p.cellOffsetY() * sy,
-                        p.pixelWidth() * sx, p.pixelHeight() * sy);
-            });
+            if (!textures.containsKey(p.imageId())) {
+                storage.withPixels(p.imageId(), pixels -> {
+                    var image = storage.image(p.imageId()).orElseThrow();
+                    if (image.generation() == p.imageGeneration())
+                        textures.put(p.imageId(), upload(image, pixels));
+                });
+            }
+            var texture = textures.get(p.imageId());
+            if (texture == null) continue;
+            // Filtering a magnified strip can sample the adjacent placeholder row.
+            g.setImageSmoothing(p.kittyKind() != ImagePlacement.KittyPlacementKind.VIRTUAL
+                    || (p.pixelWidth() * sx <= p.sourceWidth() && p.pixelHeight() * sy <= p.sourceHeight()));
+            g.drawImage(texture, p.sourceX(), p.sourceY(), p.sourceWidth(), p.sourceHeight(),
+                    p.viewportColumn() * width + p.cellOffsetX() * sx,
+                    p.viewportRow() * height + p.cellOffsetY() * sy,
+                    p.pixelWidth() * sx, p.pixelHeight() * sy);
         }
+    }
+
+    private static WritableImage upload(KittyImage image, java.lang.foreign.MemorySegment pixels) {
+        int iw = image.width(), ih = image.height();
+        var rgb = image.format() == KittyImage.PixelFormat.RGB;
+        if (!rgb && image.format() != KittyImage.PixelFormat.RGBA) return null;
+        var texture = new WritableImage(iw, ih);
+        if (rgb) {
+            texture.getPixelWriter().setPixels(0, 0, iw, ih, PixelFormat.getByteRgbInstance(),
+                    pixels.asByteBuffer(), 3 * iw);
+        } else {
+            byte[] bgra = pixels.toArray(java.lang.foreign.ValueLayout.JAVA_BYTE);
+            for (int i = 0; i < bgra.length; i += 4) {
+                byte red = bgra[i];
+                bgra[i] = bgra[i + 2];
+                bgra[i + 2] = red;
+            }
+            texture.getPixelWriter().setPixels(0, 0, iw, ih, PixelFormat.getByteBgraInstance(),
+                    bgra, 0, 4 * iw);
+        }
+        return texture;
     }
 
     /** Last presented cursor, including its position when hidden. Null before the first frame. */
@@ -459,7 +476,8 @@ public final class TerminalView extends Group implements AutoCloseable {
         cursor.setHeight(style == CursorStyle.UNDERLINE ? Math.min(cursorWidth, height) : height);
         cursor.setX(x);
         cursor.setY(y + height - cursor.getHeight());
-        if (style == CursorStyle.BLOCK && !cell.text().isEmpty() && !cell.style().invisible()
+        if (style == CursorStyle.BLOCK && !cell.text().isEmpty() && cell.codePoint() != KITTY_PLACEHOLDER
+                && !cell.style().invisible()
                 && !(blinkOff && cell.style().blink() && cell.style().faint())) {
             cursorGlyph.setOpacity(blinkOff && cell.style().blink() ? 0.5 : 1);
             cursorGlyph.setText(cell.text());
@@ -526,7 +544,7 @@ public final class TerminalView extends Group implements AutoCloseable {
             if (cell.hasText()) {
                 var text = cell.text();
                 // Space still owns its background, selection and decorations, but has no ink.
-                if (!text.equals(" ")) {
+                if (!text.equals(" ") && text.codePointAt(0) != KITTY_PLACEHOLDER) {
                     g.setFill(rgb(fg));
                     var face = fonts.forStyle(flags);
                     var mapped = mappedFont(text, face);
