@@ -21,6 +21,7 @@
     <module>raw-ffm</module>
     <module>render-damage</module>
     <module>kitty-images</module>
+    <module>javafx-playback</module>
   </modules>
 
   <properties>

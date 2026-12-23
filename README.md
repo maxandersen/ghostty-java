@@ -1,7 +1,7 @@
 # Ghostty for Java
 
-The default build is headless. An optional [JavaFX output view](#javafx-output-view)
-uses this same public API without a PTY or a dependency on GhosttyFX.
+The default build includes the headless terminal and the [JavaFX output view](#javafx-output-view).
+Applications that depend only on `ghostty-vt` do not pull in JavaFX.
 
 ## Headless terminal
 
@@ -131,10 +131,10 @@ See [docs/compatibility.md](docs/compatibility.md).
 Build or stage the host native library as described below, then from the repository root:
 
 ```sh
-mvn -Pjavafx install
-mvn -Pjavafx -pl examples/javafx-playback exec:exec
+mvn install
+mvn -pl examples/javafx-playback exec:exec
 # Render the bundled sample without a display, or append a path to a raw ANSI byte stream.
-mvn -Pjavafx -pl examples/javafx-playback exec:exec -Dexample.args=--png
+mvn -pl examples/javafx-playback exec:exec -Dexample.args=--png
 # Output: examples/javafx-playback/target/terminal.png
 ```
 
@@ -418,9 +418,13 @@ The [TamboUI backend idea](docs/tamboui.md) is deferred, not a dependency.
 scripts/install-zig.sh                  # verified Zig 0.17.1 into .tools/ (or use any Zig 0.17.x via ZIG=...)
 scripts/pin-upstream.sh                 # download + verify (sha256, minisign) libghostty-vt 1.0.1 release tarballs
 scripts/build-native.sh                 # offline build → native-build/<classifier>/ (reproducible)
-mvn install                             # 72 tests; installs artifacts for the examples
+mvn install                             # installs artifacts for the examples
 mvn -q -pl examples/ansi-stream exec:exec    # also: smoke, raw-ffm, render-damage, kitty-images
 ```
+
+In IntelliJ IDEA, open the root `pom.xml` as a Maven project or reload it if already open.
+No profile is needed. To build without JavaFX (including on a Windows ARM64 JDK),
+run `mvn -pl '!ghostty-javafx,!examples/javafx-playback' install`.
 
 Regenerate bindings: `scripts/generate-bindings.sh` (jextract 25), verify with `scripts/check-abi.sh`.
 More: [docs/native-build.md](docs/native-build.md), [docs/architecture.md](docs/architecture.md),

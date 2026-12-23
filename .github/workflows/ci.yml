@@ -43,7 +43,7 @@ jobs:
       - name: Build libghostty-vt offline (reproducible, stripped, baseline CPU)
         run: scripts/build-native.sh
       - name: Build + test (mvn install, so examples can resolve the artifacts)
-        run: mvn -B -Pjavafx install
+        run: mvn -B install
       - name: Smoke test the packaged natives
         run: mvn -B -q -pl examples/smoke exec:exec
       - name: Linux binary must not need a glibc newer than linux.glibc.min
@@ -101,11 +101,11 @@ jobs:
           path: native-build/${{ matrix.windows }}/
       - name: Verify LLP64 layouts, core and JavaFX on Windows x64
         if: matrix.arch == 'x64'
-        run: mvn -B -Pjavafx verify
+        run: mvn -B verify
       # JavaFX 27 has no win-aarch64 graphics artifact on Maven Central.
       - name: Verify LLP64 layouts and core on Windows ARM64
         if: matrix.arch == 'aarch64'
-        run: mvn -B verify
+        run: mvn -B -pl '!ghostty-javafx,!examples/javafx-playback' verify
       - name: Smoke test with only the Windows classifier on the native classpath
         shell: pwsh
         run: |

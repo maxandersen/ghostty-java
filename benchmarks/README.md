@@ -1,7 +1,7 @@
 # Terminal replay benchmark
 
 From the repository root, stage the host native library, then build with
-`mvn -Pjavafx package`. Requires JDK 25, JavaFX 27 (base/graphics/controls)
+`mvn package`. Requires JDK 25, JavaFX 27 (base/graphics/controls)
 and GhosttyFX 0.1.237 (core and platform) in the local Maven repository.
 The runner defaults to macOS ARM; see FX_CLASSIFIER, GHOSTTYFX_PLATFORM
 and M2_REPO in run.sh. Capture uses Python 3.11+, Vim, btop, cat and Pi.
