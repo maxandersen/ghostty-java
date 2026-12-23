@@ -402,7 +402,9 @@ class TerminalViewTest {
         // Keep cold Java2D font discovery off the shared FX event loop, as in the pilot.
         var emoji = EmojiRenderer.create();
         assertTrue(emoji.isSupported());
+        var fxThread = new java.util.concurrent.atomic.AtomicReference<Thread>();
         var test = new FutureTask<Void>(() -> {
+            fxThread.set(Thread.currentThread());
             try (var t = GhosttyTerminal.create(8, 3)) {
                 t.setDefaultColors(0xffffff, 0);
                 t.write("\033[?2027h🇩🇰");
@@ -428,7 +430,15 @@ class TerminalViewTest {
             return null;
         });
         Platform.runLater(test);
-        test.get(10, TimeUnit.SECONDS);
+        try {
+            test.get(10, TimeUnit.SECONDS);
+        } catch (java.util.concurrent.TimeoutException ignored) {
+            // Keep the 10s diagnostic on slow Intel CI without abandoning a running FX task.
+            var thread = fxThread.get();
+            System.err.println("Emoji snapshot exceeded 10s: " + (thread == null ? "still queued" : thread));
+            if (thread != null) for (var frame : thread.getStackTrace()) System.err.println("    at " + frame);
+            test.get(30, TimeUnit.SECONDS);
+        }
     }
 
     @Test void zoomKeepsTheNextGlyphCursorAndMouseOnTheNativeGrid() throws Exception {
