@@ -369,6 +369,10 @@ public final class TerminalView extends Group implements AutoCloseable {
         g.clearRect(0, 0, w, h);
         placements.sort(java.util.Comparator.comparingInt(ImagePlacement::z));
         var storage = terminal.graphics();
+        // Grid coverage rounds up to whole cells. Draw the actual pixel rectangle in view units.
+        int cw = state.cellWidthPx(), ch = state.cellHeightPx();
+        double sx = cw == 0 ? 1 : width / cw;
+        double sy = ch == 0 ? 1 : height / ch;
         for (var p : placements) {
             storage.withPixels(p.imageId(), pixels -> {
                 var image = storage.image(p.imageId()).orElseThrow();
@@ -391,8 +395,9 @@ public final class TerminalView extends Group implements AutoCloseable {
                             bgra, 0, 4 * iw);
                 }
                 g.drawImage(texture, p.sourceX(), p.sourceY(), p.sourceWidth(), p.sourceHeight(),
-                        p.viewportColumn() * width + p.cellOffsetX(), p.viewportRow() * height + p.cellOffsetY(),
-                        p.gridColumns() * width, p.gridRows() * height);
+                        p.viewportColumn() * width + p.cellOffsetX() * sx,
+                        p.viewportRow() * height + p.cellOffsetY() * sy,
+                        p.pixelWidth() * sx, p.pixelHeight() * sy);
             });
         }
     }

@@ -64,7 +64,7 @@ public final class RenderState implements AutoCloseable {
     private long gridRevision;
     private boolean closed;
     private boolean updated;
-    private int cols, rows;
+    private int cols, rows, cellWidthPx, cellHeightPx;
 
     // native cursor positions (to avoid re-seeking)
     private int iterRow = -1;   // row the row iterator is positioned on; -1 = repopulate needed
@@ -139,6 +139,8 @@ public final class RenderState implements AutoCloseable {
             try {
                 if (respectHold && terminal.renderHeld()) return false;
                 gridRevision = terminal.gridRevision;
+                cellWidthPx = terminal.cellWidthPx();
+                cellHeightPx = terminal.cellHeightPx();
                 generation++; // invalidate views before native memory changes
                 resetCursors();
                 GhosttyException.check(ghostty_render_state_update(state, terminal.handle()), "ghostty_render_state_update");
@@ -202,6 +204,28 @@ public final class RenderState implements AutoCloseable {
         try {
             checkReadable();
             return cols;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /** Width of a cell in placement pixels at capture, or zero if unspecified. */
+    public int cellWidthPx() {
+        lock.lock();
+        try {
+            checkReadable();
+            return cellWidthPx;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /** Height of a cell in placement pixels at capture, or zero if unspecified. */
+    public int cellHeightPx() {
+        lock.lock();
+        try {
+            checkReadable();
+            return cellHeightPx;
         } finally {
             lock.unlock();
         }

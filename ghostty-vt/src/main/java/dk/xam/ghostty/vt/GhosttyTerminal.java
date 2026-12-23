@@ -174,6 +174,9 @@ public final class GhosttyTerminal implements AutoCloseable {
         }
     }
 
+    int cellWidthPx() { return state.cellWidth; }
+    int cellHeightPx() { return state.cellHeight; }
+
     // Check under the same lock as frame capture. A missing release must not freeze the view.
     boolean renderHeld() {
         return state.holdStarted != 0 && System.nanoTime() - state.holdStarted < 1_000_000_000L;

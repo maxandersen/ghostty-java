@@ -49,6 +49,42 @@ class TerminalViewTest {
         }
     }
 
+    @Test void kittyThinSlicesDoNotStretchToWholeCells() throws Exception {
+        var test = new FutureTask<Void>(() -> {
+            try (var t = GhosttyTerminal.create(8, 4);
+                 var view = new TerminalView(t)) {
+                int w = (int) view.cellWidth(), h = (int) view.cellHeight();
+                t.resize(8, 4, w, h);
+                t.graphics().setStorageLimit(1024 * 1024);
+                byte[] red = new byte[8 * 8 * 3];
+                for (int i = 0; i < red.length; i += 3) red[i] = -1;
+                t.write("\033[?25l\033_Ga=t,i=1,f=24,s=8,v=8;"
+                        + java.util.Base64.getEncoder().encodeToString(red) + "\033\\");
+                t.write("\033[2;2H\033_Ga=p,i=1,y=2,h=3\033\\");
+                t.write("\033[3;3H\033_Ga=p,i=1,x=2,w=2\033\\");
+                view.refresh();
+                var pixels = view.snapshot(null, null).getPixelReader();
+                int bg = pixels.getArgb(0, 0);
+                assertEquals(0xffff0000, pixels.getArgb(w + 1, h + 2));
+                assertEquals(bg, pixels.getArgb(w + 1, h + 3));
+                assertEquals(0xffff0000, pixels.getArgb(2 * w + 1, 2 * h + 1));
+                assertEquals(bg, pixels.getArgb(2 * w + 2, 2 * h + 1));
+
+                t.resize(8, 4, 2 * w, 2 * h);
+                t.write("\033[1;1H\033_Ga=p,i=1,X=4,Y=6\033\\");
+                view.refresh();
+                pixels = view.snapshot(null, null).getPixelReader();
+                assertEquals(bg, pixels.getArgb(1, 3));
+                assertEquals(0xffff0000, pixels.getArgb(2, 3));
+                assertEquals(0xffff0000, pixels.getArgb(5, 6));
+                assertEquals(bg, pixels.getArgb(6, 7));
+            }
+            return null;
+        });
+        Platform.runLater(test);
+        test.get(10, TimeUnit.SECONDS);
+    }
+
     @Test void kittyReplacementAndDeletionReachTheCanvas() throws Exception {
         var test = new FutureTask<Void>(() -> {
             try (var t = GhosttyTerminal.create(8, 4);
