@@ -27,7 +27,7 @@ import static java.lang.foreign.ValueLayout.JAVA_BYTE;
  * Exceptions are caught at the native boundary and rethrown from {@code write} as
  * {@link GhosttyCallbackException}. Passing {@code null} unregisters (restores the native default).
  *
- * <p>Other native callbacks (clipboard, enquiry, XTVERSION, color scheme, size, ...) are not
+ * <p>Other native callbacks (clipboard, enquiry, XTVERSION, color scheme, ...) are not
  * wrapped yet; register them with the raw bindings via {@link GhosttyTerminal#withNativeHandle},
  * keeping your upcall stubs alive until the terminal is closed.
  */

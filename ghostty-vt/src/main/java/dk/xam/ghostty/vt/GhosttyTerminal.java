@@ -6,9 +6,11 @@ import dk.xam.ghostty.vt.ffm.generated.GhosttyGridRef;
 import dk.xam.ghostty.vt.ffm.generated.GhosttyPoint;
 import dk.xam.ghostty.vt.ffm.generated.GhosttyPointCoordinate;
 import dk.xam.ghostty.vt.ffm.generated.GhosttyPointValue;
+import dk.xam.ghostty.vt.ffm.generated.GhosttySizeReportSize;
 import dk.xam.ghostty.vt.ffm.generated.GhosttyString;
 import dk.xam.ghostty.vt.ffm.generated.GhosttyTerminalModeConfig;
 import dk.xam.ghostty.vt.ffm.generated.GhosttyTerminalRenderHoldFn;
+import dk.xam.ghostty.vt.ffm.generated.GhosttyTerminalSizeFn;
 
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
@@ -60,6 +62,20 @@ public final class GhosttyTerminal implements AutoCloseable {
         MemorySegment handle = MemorySegment.NULL;
         volatile boolean released;
         long holdStarted;
+        int columns, rows, cellWidth, cellHeight, mouseWidth, mouseHeight;
+
+        boolean reportSize(MemorySegment terminal, MemorySegment userdata, MemorySegment result) {
+            // CSI 16 t must agree with SGR 1016, even if the image grid uses device pixels.
+            int width = mouseWidth > 0 ? mouseWidth : cellWidth;
+            int height = mouseHeight > 0 ? mouseHeight : cellHeight;
+            if (width == 0 || height == 0) return false;
+            var size = result.reinterpret(GhosttySizeReportSize.sizeof());
+            GhosttySizeReportSize.columns(size, (short) columns);
+            GhosttySizeReportSize.rows(size, (short) rows);
+            GhosttySizeReportSize.cell_width(size, width);
+            GhosttySizeReportSize.cell_height(size, height);
+            return true;
+        }
 
         // Called synchronously under the terminal lock. Never render or schedule work here.
         void renderHold(MemorySegment terminal, MemorySegment userdata, boolean held) {
@@ -87,7 +103,10 @@ public final class GhosttyTerminal implements AutoCloseable {
     private boolean closed;
     int callbackDepth;
     private GhosttyCallbackException pendingFailure;
-    private int cellWidthPx, cellHeightPx;
+    void mouseCellSize(int width, int height) {
+        state.mouseWidth = width;
+        state.mouseHeight = height;
+    }
 
     private final TerminalEffects effects;
     private final Scrollback scrollback;
@@ -103,6 +122,11 @@ public final class GhosttyTerminal implements AutoCloseable {
             int r = ghostty_terminal_new(MemorySegment.NULL, out, (short) columns, (short) rows);
             GhosttyException.check(r, "ghostty_terminal_new(" + columns + "x" + rows + ")");
             state.handle = out.get(C_POINTER, 0);
+            state.columns = columns;
+            state.rows = rows;
+            var size = GhosttyTerminalSizeFn.allocate(state::reportSize, state.arena);
+            GhosttyException.check(ghostty_terminal_set(state.handle, GHOSTTY_TERMINAL_OPT_SIZE(), size),
+                    "ghostty_terminal_set(SIZE)");
             var hold = GhosttyTerminalRenderHoldFn.allocate(state::renderHold, state.arena);
             GhosttyException.check(ghostty_terminal_set(state.handle, GHOSTTY_TERMINAL_OPT_RENDER_HOLD(), hold),
                     "ghostty_terminal_set(RENDER_HOLD)");
@@ -259,7 +283,7 @@ public final class GhosttyTerminal implements AutoCloseable {
 
     /** Resizes the grid, keeping the last cell pixel size (0x0 initially). */
     public void resize(int columns, int rows) {
-        resize(columns, rows, cellWidthPx, cellHeightPx);
+        resize(columns, rows, state.cellWidth, state.cellHeight);
     }
 
     /**
@@ -273,8 +297,10 @@ public final class GhosttyTerminal implements AutoCloseable {
         try {
             GhosttyException.check(ghostty_terminal_resize(handle, (short) columns, (short) rows, cellWidthPx, cellHeightPx),
                     "ghostty_terminal_resize");
-            this.cellWidthPx = cellWidthPx;
-            this.cellHeightPx = cellHeightPx;
+            state.columns = columns;
+            state.rows = rows;
+            state.cellWidth = cellWidthPx;
+            state.cellHeight = cellHeightPx;
             throwPendingCallbackFailure();
         } finally {
             exit();
@@ -525,7 +551,7 @@ public final class GhosttyTerminal implements AutoCloseable {
      * escape the action. Use it with the generated bindings
      * ({@code dk.xam.ghostty.vt.ffm.generated.GhosttyVt}). Nothing here makes arbitrary
      * native calls safe: do not free the handle, and do not call {@code ghostty_terminal_set} for
-     * options this facade manages ({@code USERDATA}, {@code RENDER_HOLD} and the callbacks in {@link TerminalEffects}).
+     * options this facade manages ({@code USERDATA}, {@code RENDER_HOLD}, {@code SIZE} and the callbacks in {@link TerminalEffects}).
      */
     public void withNativeHandle(Consumer<MemorySegment> action) {
         enter();

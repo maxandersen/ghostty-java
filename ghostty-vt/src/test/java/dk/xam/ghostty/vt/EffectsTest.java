@@ -39,6 +39,20 @@ class EffectsTest {
     }
 
     @Test
+    void sizeQueriesFollowResizeBeforeMouseInputIsEnabled() {
+        try (var t = GhosttyTerminal.create(80, 24)) {
+            var pty = new ByteArrayOutputStream();
+            t.effects().onWritePty(pty::writeBytes);
+            t.resize(80, 24, 18, 36);
+            t.write("\033[16t\033[14t");
+            t.resize(90, 30);
+            t.write("\033[18t\033[14t");
+            assertEquals("\033[6;36;18t\033[4;864;1440t\033[8;30;90t\033[4;1080;1620t",
+                    pty.toString(StandardCharsets.US_ASCII));
+        }
+    }
+
+    @Test
     void noWriterMeansNoReply() {
         try (GhosttyTerminal t = GhosttyTerminal.create(80, 24)) {
             ByteArrayOutputStream pty = new ByteArrayOutputStream();

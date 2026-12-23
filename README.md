@@ -302,6 +302,9 @@ URI against the captured grid.
 ### Mouse input
 
 Use `view.mouse()` on the FX thread. It uses the grid from the last `view.refresh()`.
+Initialize it before forwarding application output. With a PTY writer registered,
+CSI 16 t then reports JavaFX cell dimensions in the same logical pixels as SGR 1016
+mouse coordinates. Without mouse geometry, size replies use the cell size from resize.
 Install handlers on the view, not the scene, so coordinates are local to the grid.
 Here the host reserves Shift for selection and scrolling history:
 

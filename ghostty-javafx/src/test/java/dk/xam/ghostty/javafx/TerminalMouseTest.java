@@ -26,6 +26,25 @@ class TerminalMouseTest {
                 ScrollEvent.VerticalTextScrollUnits.LINES, lines, 0, null);
     }
 
+    @Test void pixelReportsAndCellQueriesUseTheSameCoordinateSpace() {
+        try (var t = GhosttyTerminal.create(80, 24)) {
+            var replies = new java.io.ByteArrayOutputStream();
+            t.effects().onWritePty(replies::writeBytes);
+            var mouse = new TerminalMouse(t, () -> {});
+            t.resize(80, 24, 18, 36);
+            mouse.resize(720, 432, 9, 18);
+            t.write("\033[?1003h\033[?1016$p\033[16t\033[?1016h");
+            assertEquals("\033[?1016;2$y\033[6;18;9t", replies.toString(UTF_8));
+            assertEquals("\033[<35;90;180M", new String(mouse.encode(pointer(MOUSE_MOVED, 90, 180), false), UTF_8));
+            assertEquals("\033[<35;91;180M", new String(mouse.encode(pointer(MOUSE_MOVED, 91, 180), false), UTF_8));
+            replies.reset();
+            mouse.resize(800, 480, 10, 20);
+            t.write("\033[16t\033[14t");
+            assertEquals("\033[6;20;10t\033[4;480;800t", replies.toString(UTF_8));
+            assertEquals("\033[<65;15;25M", new String(mouse.encode(wheel(-1), false), UTF_8));
+        }
+    }
+
     @Test void localSelectionCanOverrideTrackingAndSurvivesRelease() {
         try (var t = GhosttyTerminal.create(12, 4)) {
             var mouse = new TerminalMouse(t, () -> {});

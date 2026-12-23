@@ -208,6 +208,7 @@ public final class TerminalInput {
 
     /**
      * Sets the surface geometry used to convert pixel positions to cells. Call on resize.
+     * Terminal size replies use this cell size so they match the coordinates in pixel mouse reports.
      */
     public void setMouseGeometry(int screenWidthPx, int screenHeightPx, int cellWidthPx, int cellHeightPx) {
         if (screenWidthPx <= 0 || screenHeightPx <= 0 || cellWidthPx <= 0 || cellHeightPx <= 0)
@@ -223,6 +224,7 @@ public final class TerminalInput {
             GhosttyMouseEncoderSize.cell_height(sz, cellHeightPx);
             GhosttyException.check(ghostty_mouse_encoder_set(mouseEncoder, GHOSTTY_MOUSE_ENCODER_OPT_SIZE(), sz),
                     "ghostty_mouse_encoder_set(SIZE)");
+            t.mouseCellSize(cellWidthPx, cellHeightPx);
         } finally {
             t.exit();
         }
