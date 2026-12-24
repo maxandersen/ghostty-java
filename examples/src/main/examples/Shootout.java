@@ -47,8 +47,8 @@ public class Shootout {
     private final Mode[] modes = {Mode.ASCII, Mode.HALF, Mode.QUAD, Mode.SEXTANT, Mode.BRAILLE, Mode.BLOCK};
     private final Panel[] panels = new Panel[6];
     private int scene, zoom = -1, left = 4, right = 5;
-    private boolean split, paused, mono, dither, stats = true, imageVisible;
-    private double time, pitch, yaw, speed = 1, divider = .5;
+    private boolean split, autoSlide, paused, mono, dither, stats = true, imageVisible;
+    private double time, pitch, yaw, speed = 1, slidePhase;
     private int grabX = -1, grabY, fps, lastWidth, lastHeight;
     private boolean dragged;
     private BufferedImage photo, source;
@@ -92,9 +92,9 @@ public class Shootout {
             out.writeRaw(CSI + "?25l" + CSI + "2J");
             while (tui.isRunning() && !Thread.currentThread().isInterrupted()) {
                 long now = System.nanoTime();
-                boolean animate = !paused && scene < Scenes.NAMES.length;
+                boolean animate = !paused && (autoSlide || scene < Scenes.NAMES.length);
                 if (dirty || (animate && now >= due)) {
-                    if (animate) time += min(.25, (now - last) * 1e-9) * speed;
+                    advance(min(.25, (now - last) * 1e-9));
                     if (!animate || now - last > 1_000_000_000L) {
                         fps = frames = 0;
                         start = now;
@@ -122,15 +122,44 @@ public class Shootout {
         }
     }
 
+    void advance(double seconds) {
+        if (paused) return;
+        time += seconds * speed;
+        if (autoSlide) slidePhase += seconds * PI / 4; // Eight seconds per round trip.
+    }
+
+    // Leave room for both panel titles, even at the ends of the sweep.
+    int divider(int width) {
+        return (int) round(width * .5 + (width * .5 - 15) * sin(slidePhase));
+    }
+
+    private void moveDivider(int x) {
+        autoSlide = false;
+        if (lastWidth > 30) slidePhase = asin(clamp((2.0 * x - lastWidth) / (lastWidth - 30), -1, 1));
+    }
+
     boolean update(Event event) {
+        if (event instanceof KeyEvent key && split && key.isPressOrRepeat()
+                && (key.isCharIgnoreCase('h') || key.isCharIgnoreCase('l'))) {
+            boolean big = key.hasShift() || Character.isUpperCase(key.codePoint());
+            int step = big ? round(lastWidth / 10f) : 1;
+            moveDivider(divider(lastWidth) + (key.isCharIgnoreCase('h') ? -step : step));
+            return true;
+        }
         if (event instanceof KeyEvent key && key.isPress()) {
             int c = Character.toLowerCase(key.codePoint());
             if (key.isLeft() || key.isRight()) nextScene(key.isLeft() ? -1 : 1);
-            else if (c >= '0' && c <= '6') { zoom = c - '1'; split = false; }
+            else if (c >= '0' && c <= '6') { zoom = c - '1'; split = autoSlide = false; }
             else if (c == 'v') {
                 if (!split && zoom >= 0) { left = zoom; if (right == left) right = (left + 1) % 6; }
                 split = !split;
+                autoSlide = false;
                 zoom = -1;
+            } else if (split && c == 'a') {
+                autoSlide = !autoSlide;
+            } else if (split && c == '=') {
+                autoSlide = false;
+                slidePhase = 0;
             } else if (split && (c == '[' || c == ']')) {
                 if (c == '[') left = nextMode(left, right);
                 else right = nextMode(right, left);
@@ -151,7 +180,7 @@ public class Shootout {
                 dragged = false;
                 return false;
             } else if (grabX >= 0 && mouse.kind() == MouseEventKind.DRAG) {
-                if (split && panels[left] != null) divider = (double) x / panels[left].canvas.width();
+                if (split) moveDivider(x);
                 else { yaw += (x - grabX) * .06; pitch += (y - grabY) * .12; }
                 grabX = x;
                 grabY = y;
@@ -205,7 +234,7 @@ public class Shootout {
             int width = w / cols, height = (h - 3) / rows - 1 - notes;
             int full = split ? w : width;
             drawSource(full, height);
-            int cut = clamp((int) round(w * divider), 15, w - 15);
+            int cut = divider(w);
             boolean reset = w != lastWidth || h != lastHeight;
             lastWidth = w;
             lastHeight = h;
@@ -233,7 +262,7 @@ public class Shootout {
             line(out, 0, 0, w, BAR, " SHOOTOUT  /  " + name + "   " + rate + (mono ? "   mono" : "   RGB") + (dither ? " + dither" : "") + "   " + w + "x" + h);
             for (int i = 0; i < panels.length; i++) if (panels[i] != null) panels[i].paint(out, i, notes);
             if (split) line(out, cut - 1, 1, 2, BAR, "◀▶");
-            line(out, 0, h - 2, w, INFO, split ? " Drag to compare   [ left   ] right   V grid   Space pause   K Kitty" :
+            line(out, 0, h - 2, w, INFO, split ? " h/l slide  H/L 10%  = center  a auto:" + (autoSlide ? "on" : "off") + "  [ left  ] right  V grid  K Kitty" :
                     " 1-6 zoom   0 grid   V compare   I stats   K Kitty   drag to rotate");
             line(out, 0, h - 1, w, BAR, " <- -> scene   Space pause   Q quit   C color   D dither   +/- speed");
         }

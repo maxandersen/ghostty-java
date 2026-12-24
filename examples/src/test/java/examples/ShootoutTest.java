@@ -40,6 +40,31 @@ class ShootoutTest {
         assertTrue(demo.frame(42, 13).contains("Braille"));
     }
 
+    @Test void comparisonKeysStepCenterAndSweepWithoutMovingWhenPaused() {
+        var demo = new Shootout();
+        demo.update(KeyEvent.ofChar('v'));
+        demo.frame(80, 24);
+        demo.update(KeyEvent.ofChar('h'));
+        assertEquals(39, demo.divider(80));
+        demo.update(KeyEvent.ofChar('L'));
+        assertEquals(47, demo.divider(80));
+        demo.update(KeyEvent.ofChar('H'));
+        demo.update(KeyEvent.ofChar('l'));
+        assertEquals(40, demo.divider(80));
+        demo.update(KeyEvent.ofChar('a'));
+        demo.advance(2);
+        assertEquals(65, demo.divider(80));
+        demo.update(KeyEvent.ofChar(' '));
+        demo.advance(4);
+        assertEquals(65, demo.divider(80));
+        demo.update(KeyEvent.ofChar(' '));
+        demo.advance(4);
+        assertEquals(15, demo.divider(80));
+        demo.update(KeyEvent.ofChar('='));
+        demo.advance(2);
+        assertEquals(40, demo.divider(80));
+    }
+
     @Test void draggingComparisonCropsTheSameKittyImageAndReturningToTextDeletesIt() {
         var demo = new Shootout();
         demo.update(KeyEvent.ofChar('k'));

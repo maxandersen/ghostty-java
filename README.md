@@ -104,7 +104,7 @@ jbang examples/src/main/examples/Shootout.java
 
 ![One rotating torus split between Braille characters on the left and Kitty RGB graphics on the right](docs/shootout.png)
 
-On a terminal with Kitty graphics, press **k** then **v** and drag the divider. Press **Space** to freeze the scene, **←** or **→** to change it, and **q** to quit. [Controls, image input and how to read the counters](docs/tamboui.md#rendering-shootout).
+On a terminal with Kitty graphics, press **k** then **v**. Drag the divider, move it with **h / l**, or press **a** to sweep automatically. Press **Space** to freeze the scene, **←** or **→** to change it, and **q** to quit. [Controls, image input and how to read the counters](docs/tamboui.md#rendering-shootout).
 
 ### Playground and Inspector
 

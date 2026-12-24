@@ -25,7 +25,7 @@ jbang SwingTerminal.java jbang Shootout.java --kitty
 jbang Inspector.java --kitty jbang Shootout.java --kitty
 ```
 
-Try **v** to compare Braille and the sixth renderer. Drag horizontally to move the split. Both panels sample the same canvas, so the object stays put as you drag. **[** cycles the left renderer and **]** cycles the right. From a maximized panel, **v** uses that renderer on the left.
+Try **v** to compare Braille and the sixth renderer. Both panels sample the same canvas. Drag horizontally or use **h / l** to move the divider one cell left or right, **H / L** to move by 10% of the width, and **=** to center it. **a** toggles an automatic sweep, even for still images. **Space** pauses both the scene and the sweep. Moving the divider manually stops the sweep. **[** cycles the left renderer and **]** cycles the right. From a maximized panel, **v** uses that renderer on the left.
 
 - **1–6** or click a panel to maximize it. **0** returns to the grid. Drag to rotate the donut or wireframe cube.
 - **← / →** or the wheel cycle through the donut, plasma, wireframe cube, Mandelbrot zoom, starfield, fire, sunset, coffee and your optional image. Local images up to 16 megapixels are letterboxed to fit.
