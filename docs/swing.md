@@ -47,11 +47,32 @@ its render state, then close the terminal separately when done with it.
 
 `TerminalRenderer` also paints directly into a caller's `Graphics2D` without
 a window. It caches dirty rows in a scaled `BufferedImage` and overlays the
-cursor. The view drops that image when hidden. The POC handles typed text,
-Ctrl+letters, navigation and F1–F12, basic styles and a non-blinking cursor.
-It doesn't implement selection, clipboard, scrollback controls, mouse reporting,
-images or full input protocols. Font coverage and complex text depend on the
-JDK. The demo targets Unix shells; Windows ARM64 is unverified.
+cursor. The view drops that image when hidden. A focused view blinks the
+cursor when the terminal requests it. Font coverage depends on the JDK.
+
+## Input and scrollback
+
+- Drag to select, double-click a word or triple-click a line. Drag beyond the
+  viewport to extend the selection while scrolling.
+- Copy and paste with Cmd+C/V or Ctrl+Shift+C/V. Ctrl+C goes to the child.
+  The view asks before sending unsafe pastes. Use `setConfirmUnsafePaste`
+  to provide your own confirmation policy.
+- Scroll with the wheel, Shift+Page Up/Down or Shift+Home/End. Typing returns
+  to the bottom. Hold Shift to select or scroll locally when the child has
+  enabled mouse reporting.
+
+## Kitty graphics
+
+Run `kitten icat --transfer-mode=stream docs/terminal.png` inside the demo.
+It sets PTY pixel dimensions on macOS and Linux, enables a 32 MiB image
+store and installs the ImageIO PNG decoder. JBang imports just the decoder
+source, not the JavaFX runtime.
+
+For an embedded view, enable storage with `terminal.graphics().setStorageLimit(32L << 20)`
+before feeding output. PNG uploads also require a decoder. The renderer supports
+RGB/RGBA images, fixed above-text placements and Unicode placeholders.
+Relative placements, fixed images behind text and animation scheduling aren't
+implemented. The demo targets Unix shells; Windows ARM64 is unverified.
 
 ## How to compare it with JavaFX
 
