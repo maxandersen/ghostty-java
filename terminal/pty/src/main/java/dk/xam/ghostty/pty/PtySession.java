@@ -7,6 +7,8 @@ import dk.xam.ghostty.terminal.TerminalStatus;
 import dk.xam.ghostty.vt.GhosttyTerminal;
 
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -27,6 +29,8 @@ public final class PtySession implements AutoCloseable {
     private volatile Runnable output = () -> {};
     private volatile Consumer<TerminalStatus> statusChanged = ignored -> {};
     private volatile TerminalStatus status;
+    private ShellIntegration integration = ShellIntegration.AUTO;
+    private Path resources;
     private PtyProcess process;
     private int widthPx, heightPx;
     private volatile boolean closed;
@@ -56,6 +60,13 @@ public final class PtySession implements AutoCloseable {
     /** Called inside terminal.write. Queue UI changes; never mutate the terminal here. */
     public void onStatusChanged(Consumer<TerminalStatus> listener) { statusChanged = Objects.requireNonNull(listener); }
 
+    /** Select shell startup behavior before start. Defaults to AUTO. */
+    public PtySession shellIntegration(ShellIntegration mode) {
+        if (closed || process != null) throw new IllegalStateException("Session already started or closed");
+        integration = Objects.requireNonNull(mode);
+        return this;
+    }
+
     /** Start a literal argument vector (default: user's shell). Values override inherited environment variables. */
     public void start(Map<String, String> env, String... command) throws IOException {
         if (closed || process != null) throw new IllegalStateException("Session already started or closed");
@@ -70,8 +81,18 @@ public final class PtySession implements AutoCloseable {
             command = new String[]{shell};
         }
         int cols = terminal.columns(), rows = terminal.rows();
-        process = new PtyProcessBuilder(command).setEnvironment(environment).setRedirectErrorStream(true)
-                .setInitialColumns(cols).setInitialRows(rows).start();
+        try {
+            if (integration.applies(command, environment)) {
+                resources = Files.createTempDirectory("ghostty-pty-").toAbsolutePath();
+                command = integration.prepare(resources, command, environment);
+            }
+            process = new PtyProcessBuilder(command).setEnvironment(environment).setRedirectErrorStream(true)
+                    .setInitialColumns(cols).setInitialRows(rows).start();
+        } catch (IOException | RuntimeException error) {
+            try { ShellIntegration.cleanup(resources); } catch (IOException cleanup) { error.addSuppressed(cleanup); }
+            resources = null;
+            throw error;
+        }
         resizePty(cols, rows, widthPx, heightPx);
         var in = process.getInputStream();
         var out = process.getOutputStream();
@@ -160,6 +181,7 @@ public final class PtySession implements AutoCloseable {
             }
         } finally {
             finished.complete(null);
+            ShellIntegration.cleanup(resources);
         }
     }
 }

@@ -28,9 +28,18 @@ source mode nothing is downloaded during the native build either.
 else was used). Tested: the build succeeds with all HTTP(S) traffic pointed at a dead proxy.
 
 Git fallback, for pinning an unreleased commit: `GHOSTTY_SOURCE_MODE=git scripts/pin-upstream.sh`
-clones `ghostty.repo` at `ghostty.commit` into `.ghostty-src/`; the other scripts honor the same
+clones `ghostty.repo` at `ghostty.commit` into `.ghostty-src/`; the native build scripts honor the same
 variable (git builds use `-Demit-lib-vt` and let Zig fetch dependencies). For `vt-1.0.1` both modes
 produce byte-identical libraries.
+
+### Refresh the bundled shell scripts
+
+Run `scripts/update-shell-integration.sh` after changing the source pin. It uses
+the same cached release source archive (downloading it if absent), verifies its
+pinned SHA-256, then copies the Bash, Zsh and Fish files and Ghostty license to
+`terminal/pty/src/main/resources/`. It doesn't need Zig or the dependency archive.
+Review changes against upstream `src/termio/shell_integration.zig` and check the
+license notices before committing. CI checks the local copy against the pin.
 
 ## Commands
 

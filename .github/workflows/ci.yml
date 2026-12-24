@@ -146,6 +146,10 @@ jobs:
           xattr -dr com.apple.quarantine .tools 2>/dev/null || true
       - run: REQUIRE_SIGNATURE=1 scripts/pin-upstream.sh
       - run: scripts/build-native.sh
+      - name: Check bundled shell scripts against the pinned source
+        run: |
+          scripts/update-shell-integration.sh
+          git diff --exit-code -- terminal/pty/src/main/resources
       - name: Regenerate bindings and diff; check every declared function is exported
         run: scripts/check-abi.sh
 

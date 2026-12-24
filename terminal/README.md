@@ -34,6 +34,25 @@ Omit the command for the default shell. Attach a view to `session.terminal()`, p
 
 Close views before closing the session. Dispatch cleanup to the host thread, not an I/O callback. On macOS and Linux, enable [native access](../README.md#install) for `dk.xam.ghostty.pty` for PTY pixel sizes and `session.foregroundProcess()`. This returns the **local foreground process group leader**, if available. During SSH that might be `ssh`, not the remote program.
 
+## Shell integration
+
+`PtySession` defaults to `ShellIntegration.AUTO`. On Unix it loads [Ghostty's own scripts](pty/src/main/resources/shell-integration/) for interactive Bash, Zsh and Fish. There's no Ghostty app dependency, runtime download or dotfile edit. The scripts live in a private temporary directory until the session closes.
+
+```java
+// Configure your existing session before starting it, e.g. in Swing:
+session.shellIntegration(ShellIntegration.AUTO); // or OFF, MANUAL
+session.onStatusChanged(status -> SwingUtilities.invokeLater(() -> frame.setTitle(status.cwd())));
+session.start(Map.of(), "zsh", "-i");
+```
+
+- **AUTO** uses Bash's POSIX `ENV` startup hook, Zsh's `ZDOTDIR` or Fish's vendor configuration. Ghostty's scripts restore the usual startup environment. Prompt boundaries, exit codes, directory changes and titles come from the shell. These scripts don't send command text in OSC 133; a command may appear in the window title instead. The Java host doesn't enable Ghostty's SSH, sudo or PATH features.
+- **OFF** leaves shell integration to the inherited environment and your own configuration.
+- **MANUAL** sets `GHOSTTY_RESOURCES_DIR` on Unix but doesn't inject hooks. For example, your Bash startup file can source `"$GHOSTTY_RESOURCES_DIR/shell-integration/bash/ghostty.bash"`.
+
+AUTO skips scripts, `-c`, unknown flags, other executables and Apple's patched `/bin/bash` (which ignores the startup hook). On macOS use Zsh or a newer Bash. For TamboUI, set `TerminalElement.shellIntegration(...)` before the first layout. All modes still receive reports from programs that emit them.
+
+Maintainers: [refresh the scripts from a pinned release](../docs/native-build.md#refresh-the-bundled-shell-scripts). The bundled Bash and Zsh scripts have [separate license notices](../NOTICE).
+
 ## Shared features
 
 Each view brings in [ghostty-terminal](common/src/main/java/dk/xam/ghostty/terminal/). It doesn't require a local process or a UI toolkit.

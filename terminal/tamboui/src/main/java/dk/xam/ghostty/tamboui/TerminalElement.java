@@ -10,6 +10,7 @@ import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.tui.event.MouseEvent;
 import dev.tamboui.tui.event.PasteEvent;
 import dk.xam.ghostty.pty.PtySession;
+import dk.xam.ghostty.pty.ShellIntegration;
 import dk.xam.ghostty.terminal.TerminalStatus;
 import dk.xam.ghostty.terminal.TerminalTheme;
 
@@ -23,6 +24,7 @@ public final class TerminalElement extends StyledElement<TerminalElement> implem
     private final Map<String, String> env;
     private final String[] command;
     private PtySession session;
+    private ShellIntegration integration = ShellIntegration.AUTO;
     private TerminalWidget view;
     private TerminalTheme theme;
     private Consumer<TerminalStatus> onStatus;
@@ -53,6 +55,13 @@ public final class TerminalElement extends StyledElement<TerminalElement> implem
         return this;
     }
 
+    /** Configure shell startup before the first layout. */
+    public TerminalElement shellIntegration(ShellIntegration mode) {
+        if (session != null || closed) throw new IllegalStateException("Terminal already started or closed");
+        integration = java.util.Objects.requireNonNull(mode);
+        return this;
+    }
+
     /** Apply colors before launch or update the running terminal's defaults. */
     public TerminalElement theme(TerminalTheme theme) {
         this.theme = theme;
@@ -68,7 +77,7 @@ public final class TerminalElement extends StyledElement<TerminalElement> implem
     }
 
     private void start(int cols, int rows) throws IOException {
-        session = new PtySession(cols, rows);
+        session = new PtySession(cols, rows).shellIntegration(integration);
         if (theme != null) theme.applyTo(session.terminal());
         view = new TerminalWidget(session.terminal()).onLink(onLink);
         session.start(env, command);
