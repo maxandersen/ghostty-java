@@ -22,9 +22,14 @@ class ShowcaseTest {
         demo.draw(frame);
         assertTrue(buffer.toAnsiString().codePoints().anyMatch(c -> c >= 0x2800 && c <= 0x28ff));
         assertTrue(buffer.get(63, 18).style().hyperlink().isPresent());
+        buffer = Buffer.empty(Rect.of(150, 46));
+        frame = Frame.forTesting(buffer);
         demo.update(KeyEvent.ofChar('2'));
         demo.draw(frame);
-        assertTrue(buffer.toAnsiString().contains("▀"));
+        assertEquals("━", buffer.get(149, 1).symbol());
+        assertEquals("▀", buffer.get(0, 3).symbol());
+        assertEquals("▀", buffer.get(149, 42).symbol());
+        assertEquals("q", buffer.get(143, 45).symbol());
         demo.update(MouseEvent.scrollDown(1, 1));
         demo.draw(frame);
         assertTrue(buffer.toAnsiString().contains("Kitty RGB"));

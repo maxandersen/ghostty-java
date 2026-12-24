@@ -115,14 +115,14 @@ public class Playground {
 
     void draw(Frame frame) {
         Buffer b = frame.buffer();
-        int w = Math.min(78, b.width()), h = Math.min(21, b.height());
-        int x = (b.width() - w) / 2, y = (b.height() - h) / 2;
+        int w = b.width(), h = b.height();
+        int x = b.area().x(), y = b.area().y();
         if (w < 27 || h < 8) {
             tabs = plot = Rect.ZERO;
             b.setString(0, 0, "Resize to 27×8 · q quit", MINT);
             return;
         }
-        b.fill(new Rect(x, y, w, h), new Cell(" ", BASE));
+        b.fill(b.area(), new Cell(" ", BASE));
         b.setString(x + 1, y, "◆ Playground", MINT.bold());
         if (w >= 52) b.setLine(x + 17, y, Line.styled(input, SOFT), w - 30);
         String status = (paused ? "Ⅱ " : "") + (progress ? tick % 101 + "%" : "TamboUI");
@@ -146,7 +146,7 @@ public class Playground {
             if (w >= 35) b.setString(x + w - 15, footer - 2, "tamboui.dev ↗",
                     MINT.underlined().hyperlink("https://tamboui.dev"));
         }
-        plot = new Rect(x + 1, y + 3, w - 2, h - (h >= 11 ? 7 : 5));
+        plot = new Rect(x, y + 3, w, h - (h >= 11 ? 6 : 5));
         if (page == 0) waves(b);
         if (page == 1) palette(b);
         if (page == 2) b.setString(x + 1, plot.bottom() - 1, w >= 45
@@ -184,14 +184,15 @@ public class Playground {
     }
 
     private void palette(Buffer b) {
-        int rows = Math.min(plot.height(), 8);
-        int top = plot.y() + (plot.height() - rows) / 2;
-        for (int row = 0; row < rows; row++) {
+        // Scale the 16 palette bands independently across the two halves of each cell.
+        int halves = plot.height() * 2;
+        for (int row = 0; row < plot.height(); row++) {
+            int upper = 2 * row * 16 / halves;
+            int lower = (2 * row + 1) * 16 / halves;
             for (int col = 0; col < 16; col++) {
                 int left = col * plot.width() / 16, right = (col + 1) * plot.width() / 16;
-                int index = row * 7 / (rows - 1) * 32 + col;
-                Style pair = BASE.fg(Color.indexed(index)).bg(Color.indexed(index + 16));
-                b.setString(plot.x() + left, top + row, "▀".repeat(right - left), pair);
+                Style pair = BASE.fg(Color.indexed(upper * 16 + col)).bg(Color.indexed(lower * 16 + col));
+                b.setString(plot.x() + left, plot.y() + row, "▀".repeat(right - left), pair);
             }
         }
     }
@@ -210,9 +211,13 @@ public class Playground {
                 rgb[n++] = (byte) color;
             }
         }
-        int rows = Math.min(area.height() - 1, area.width() / 3);
-        return "\0337\033[" + (area.y() + 1) + ";" + (area.x() + 1 + (area.width() - rows * 3) / 2)
-                + "H\033_Ga=T,f=24,s=32,v=24,i=" + IMAGE_ID + ",q=2,C=1,c=" + rows * 3 + ",r=" + rows + ";"
+        // Fit the 4:3 image above the caption, assuming cells twice as tall as wide.
+        int rows = Math.min(area.height() - 1, Math.round(area.width() * 3f / 8));
+        int cols = Math.min(area.width(), Math.round(rows * 8f / 3));
+        int top = area.y() + (area.height() - 1 - rows) / 2;
+        int left = area.x() + (area.width() - cols) / 2;
+        return "\0337\033[" + (top + 1) + ";" + (left + 1)
+                + "H\033_Ga=T,f=24,s=32,v=24,i=" + IMAGE_ID + ",q=2,C=1,c=" + cols + ",r=" + rows + ";"
                 + Base64.getEncoder().encodeToString(rgb) + "\033\\\0338";
     }
 }
