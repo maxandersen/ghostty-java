@@ -1,4 +1,4 @@
-## Ghostty Tamboui
+# Ghostty for TamboUI
 
 A terminal emulator widget/element to use with TamboUI backed by libghostty-vt.
 
@@ -54,7 +54,7 @@ For clickable filenames, try `eza --hyperlink=always README.md` or GNU
 `/bin/sh`, so it doesn't inherit aliases from your interactive shell. macOS
 `/bin/ls` doesn't support `--hyperlink`.
 
-`onLink` receives a [TerminalLink](../docs/tamboui.md#osc-8-links) with the visible
+`onLink` receives a [TerminalLink](../../docs/tamboui.md#osc-8-links) with the visible
 `label()`, raw `target()`, `truncated()`, viewport `column()` and `row()`,
 and keyboard `modifiers()`. Both label and target are untrusted. The example
 shows the target in the panel title. Nothing opens automatically.
@@ -68,4 +68,4 @@ Keep the runner's default ticks enabled so background output appears.
 Closing the element stops the child. Omit `.onExit(app::quit)` to leave the
 final screen visible while the rest of your app keeps running.
 
-Use [TerminalWidget](../docs/tamboui.md) for a session you manage yourself.
+Use [TerminalWidget](../../docs/tamboui.md) for a session you manage yourself.

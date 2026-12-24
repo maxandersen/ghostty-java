@@ -1,9 +1,9 @@
 //JAVA 25+
-//SOURCES ../../../../ghostty-javafx/src/main/java/dk/xam/ghostty/javafx/KittyPng.java
-//DEPS ../../../../ghostty-swing/target/ghostty-swing-0.1.0-SNAPSHOT.jar
-//DEPS ../../../../ghostty-vt/target/ghostty-vt-0.1.0-SNAPSHOT.jar
-//DEPS ../../../../ghostty-vt-ffm/target/ghostty-vt-ffm-0.1.0-SNAPSHOT.jar
-//DEPS ../../../../ghostty-vt-natives/target/ghostty-vt-natives-0.1.0-SNAPSHOT.jar
+//SOURCES ../../../../terminal/javafx/src/main/java/dk/xam/ghostty/javafx/KittyPng.java
+//DEPS ../../../../terminal/swing/target/ghostty-swing-0.1.0-SNAPSHOT.jar
+//DEPS ../../../../core/vt/target/ghostty-vt-0.1.0-SNAPSHOT.jar
+//DEPS ../../../../core/ffm/target/ghostty-vt-ffm-0.1.0-SNAPSHOT.jar
+//DEPS ../../../../core/natives/target/ghostty-vt-natives-0.1.0-SNAPSHOT.jar
 //DEPS org.jetbrains.pty4j:pty4j:0.13.12
 //DEPS org.slf4j:slf4j-nop:2.0.13
 //RUNTIME_OPTIONS --enable-native-access=ALL-UNNAMED

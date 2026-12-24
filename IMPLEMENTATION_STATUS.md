@@ -84,7 +84,7 @@ scripts/generate-bindings.sh   → Including 1449 ghostty symbols; Generated 104
 scripts/check-abi.sh           → OK: generated bindings are up to date
                                  OK: all 209 declared functions are exported by libghostty-vt.dylib
 mvn -B clean install           → ffm: Tests run: 14, Failures: 0 · facade: Tests run: 58, Failures: 0 · BUILD SUCCESS
-JAVA_HOME=<Temurin 25.0.5 x64> mvn -pl ghostty-vt-ffm,ghostty-vt test
+JAVA_HOME=<Temurin 25.0.5 x64> mvn -pl core/ffm,core/vt test
                                → platform osx-x86_64 (Rosetta 2): 14 + 58 tests, BUILD SUCCESS
 mvn -q -pl examples/<x> exec:exec   → smoke: "SMOKE OK"; ansi-stream and raw-ffm print identical screens
 mvn dependency:tree (ghostty-vt, ghostty-vt-ffm) → compile deps: only ghostty-vt-ffm; test: junit, natives, Gson (manifest check)

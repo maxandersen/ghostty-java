@@ -23,12 +23,12 @@
   </licenses>
 
   <modules>
-    <module>ghostty-vt-ffm</module>
-    <module>ghostty-vt-natives</module>
-    <module>ghostty-vt</module>
-    <module>ghostty-javafx</module>
-    <module>ghostty-tamboui</module>
-    <module>ghostty-swing</module>
+    <module>core/ffm</module>
+    <module>core/natives</module>
+    <module>core/vt</module>
+    <module>terminal/javafx</module>
+    <module>terminal/tamboui</module>
+    <module>terminal/swing</module>
     <module>examples</module>
   </modules>
 

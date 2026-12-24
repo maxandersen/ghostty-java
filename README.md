@@ -3,10 +3,10 @@
 [![CI](https://github.com/maxandersen/ghostty-java/actions/workflows/ci.yml/badge.svg)](https://github.com/maxandersen/ghostty-java/actions/workflows/ci.yml)
 
 Use [Ghostty's terminal engine](https://github.com/ghostty-org/ghostty/tree/vt-1.0.1/include/ghostty/vt) from Java 25+.
-There are two parts to this project:
 
-1. **[The core library (`ghostty-vt`)](#the-core-library)** turns a stream of bytes into a terminal screen you can inspect from Java. No display required.
-2. **[Libraries built on top of `ghostty-vt`](#terminal-views)** let you embed a terminal in JavaFX or try the [TamboUI](#tamboui-terminal-widget) and [Swing](docs/swing.md) proofs of concept.
+- **[Core](core/)** — feed bytes to `ghostty-vt` and inspect the terminal screen from Java. No display required.
+- **[Terminal views](terminal/)** — embed a terminal in JavaFX or try the experimental Swing and TamboUI views.
+- **[Examples](examples/src/main/examples/)** — run a JBang demo after the [local build](#try-it).
 
 This is an independent project, not affiliated with Ghostty. [Status](IMPLEMENTATION_STATUS.md): 0.1.0-SNAPSHOT, based on libghostty-vt 1.0.1.
 
@@ -129,7 +129,7 @@ See the [Swing guide](docs/swing.md) to embed the view in your own application.
 
 ### TamboUI terminal widget
 
-`ghostty-tamboui` is an **experimental proof of concept**. Add a [TerminalElement](ghostty-tamboui/readme.md) to a Toolkit layout to run an interactive command, or use [TerminalWidget](docs/tamboui.md) with your own PTY or remote session.
+`ghostty-tamboui` is an **experimental proof of concept**. Add a [TerminalElement](terminal/tamboui/README.md) to a Toolkit layout to run an interactive command, or use [TerminalWidget](docs/tamboui.md) with your own PTY or remote session.
 
 After the [local build](#try-it), try the [split-pane demo](examples/src/main/examples/TamboTerminal.java). Each pane runs its own shell:
 
@@ -173,9 +173,12 @@ mvn -q -pl examples exec:exec -Dexample.mainClass=AnsiStream
 mvn -pl examples exec:exec -Dexample.mainClass=Playback
 ```
 
+For just the core, replace `mvn install` with `mvn -pl core/vt -am install`.
+For a single frontend, use its directory instead, e.g. `mvn -pl terminal/swing -am install`.
+
 In IntelliJ IDEA, open the root `pom.xml` as a Maven project or reload it if already open.
 No profile is needed. To build without JavaFX (including on a Windows ARM64 JDK),
-run `mvn -pl '!ghostty-javafx,!examples' install`.
+run `mvn -pl '!terminal/javafx,!examples' install`.
 
 ## Install
 

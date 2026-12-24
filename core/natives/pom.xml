@@ -7,6 +7,7 @@
     <groupId>dk.xam.ghostty</groupId>
     <artifactId>ghostty-vt-java-parent</artifactId>
     <version>0.1.0-SNAPSHOT</version>
+    <relativePath>../../pom.xml</relativePath>
   </parent>
 
   <artifactId>ghostty-vt-natives</artifactId>
@@ -17,7 +18,7 @@
     actually built and staged; empty classifiers are skipped.</description>
 
   <properties>
-    <native.staging>${project.basedir}/../native-build</native.staging>
+    <native.staging>${project.basedir}/../../native-build</native.staging>
   </properties>
 
   <build>
@@ -48,7 +49,7 @@
   <profiles>
     <profile>
       <id>natives-osx-aarch64</id>
-      <activation><file><exists>${project.basedir}/../native-build/osx-aarch64/libghostty-vt.dylib</exists></file></activation>
+      <activation><file><exists>${project.basedir}/../../native-build/osx-aarch64/libghostty-vt.dylib</exists></file></activation>
       <build><plugins><plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-jar-plugin</artifactId>
@@ -61,7 +62,7 @@
     </profile>
     <profile>
       <id>natives-osx-x86_64</id>
-      <activation><file><exists>${project.basedir}/../native-build/osx-x86_64/libghostty-vt.dylib</exists></file></activation>
+      <activation><file><exists>${project.basedir}/../../native-build/osx-x86_64/libghostty-vt.dylib</exists></file></activation>
       <build><plugins><plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-jar-plugin</artifactId>
@@ -74,7 +75,7 @@
     </profile>
     <profile>
       <id>natives-linux-x86_64</id>
-      <activation><file><exists>${project.basedir}/../native-build/linux-x86_64/libghostty-vt.so</exists></file></activation>
+      <activation><file><exists>${project.basedir}/../../native-build/linux-x86_64/libghostty-vt.so</exists></file></activation>
       <build><plugins><plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-jar-plugin</artifactId>
@@ -87,7 +88,7 @@
     </profile>
     <profile>
       <id>natives-linux-aarch64</id>
-      <activation><file><exists>${project.basedir}/../native-build/linux-aarch64/libghostty-vt.so</exists></file></activation>
+      <activation><file><exists>${project.basedir}/../../native-build/linux-aarch64/libghostty-vt.so</exists></file></activation>
       <build><plugins><plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-jar-plugin</artifactId>
@@ -100,7 +101,7 @@
     </profile>
     <profile>
       <id>natives-windows-x86_64</id>
-      <activation><file><exists>${project.basedir}/../native-build/windows-x86_64/ghostty-vt.dll</exists></file></activation>
+      <activation><file><exists>${project.basedir}/../../native-build/windows-x86_64/ghostty-vt.dll</exists></file></activation>
       <build><plugins><plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-jar-plugin</artifactId>
@@ -113,7 +114,7 @@
     </profile>
     <profile>
       <id>natives-windows-aarch64</id>
-      <activation><file><exists>${project.basedir}/../native-build/windows-aarch64/ghostty-vt.dll</exists></file></activation>
+      <activation><file><exists>${project.basedir}/../../native-build/windows-aarch64/ghostty-vt.dll</exists></file></activation>
       <build><plugins><plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-jar-plugin</artifactId>

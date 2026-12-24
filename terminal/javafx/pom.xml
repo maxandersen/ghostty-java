@@ -7,17 +7,23 @@
     <groupId>dk.xam.ghostty</groupId>
     <artifactId>ghostty-vt-java-parent</artifactId>
     <version>0.1.0-SNAPSHOT</version>
+    <relativePath>../../pom.xml</relativePath>
   </parent>
 
-  <artifactId>ghostty-swing</artifactId>
-  <name>Ghostty Swing</name>
+  <artifactId>ghostty-javafx</artifactId>
+  <name>Ghostty JavaFX</name>
   <properties>
-    <test.argLine>${native.access} --illegal-native-access=deny -Djava.awt.headless=true</test.argLine>
+    <test.argLine>${native.access},javafx.graphics --illegal-native-access=deny -Djava.awt.headless=true -Dglass.platform=Headless -Dprism.order=sw</test.argLine>
   </properties>
   <dependencies>
     <dependency>
       <groupId>${project.groupId}</groupId>
       <artifactId>ghostty-vt</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.openjfx</groupId>
+      <artifactId>javafx-graphics</artifactId>
+      <version>27</version>
     </dependency>
     <dependency>
       <groupId>${project.groupId}</groupId>

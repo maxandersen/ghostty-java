@@ -9,12 +9,12 @@ your code ──► ghostty-vt (facade, hand-written)  ──► ghostty-vt-ffm 
 
 | Module | Contents | Depends on |
 |---|---|---|
-| `ghostty-vt-ffm` | `…ffm.generated`: jextract output for **all** of `include/ghostty/vt.h` (209 functions). `…ffm`: `GhosttyLibrary` (loader + version check), `GhosttyPlatform`, `GhosttyInline` (inline helpers jextract can't bind). | nothing |
-| `ghostty-vt` | `GhosttyTerminal`, `RenderState`, `TerminalRow`/`CellView`/`TerminalCell`, `TerminalEffects`, `Scrollback`, `TerminalInput`, `KittyGraphics`. | `ghostty-vt-ffm` (`requires transitive`) |
-| `ghostty-vt-natives` | `ghostty-vt-natives/<classifier>/<lib>` + `.sha256` + build properties. | nothing |
-| `ghostty-javafx` | Optional JavaFX view, keyboard and mouse adapters. | `ghostty-vt`, JavaFX graphics |
-| `ghostty-tamboui` | Optional [terminal widget](tamboui.md) and input handling. | `ghostty-vt`, `tamboui-tui`, optional Toolkit and Pty4J for `TerminalElement` |
-| `ghostty-swing` | Optional Java2D renderer and Swing view (POC). | `ghostty-vt`, `java.desktop` |
+| [`ghostty-vt-ffm`](../core/ffm/) | `…ffm.generated`: jextract output for **all** of `include/ghostty/vt.h` (209 functions). `…ffm`: `GhosttyLibrary` (loader + version check), `GhosttyPlatform`, `GhosttyInline` (inline helpers jextract can't bind). | nothing |
+| [`ghostty-vt`](../core/vt/) | `GhosttyTerminal`, `RenderState`, `TerminalRow`/`CellView`/`TerminalCell`, `TerminalEffects`, `Scrollback`, `TerminalInput`, `KittyGraphics`. | `ghostty-vt-ffm` (`requires transitive`) |
+| [`ghostty-vt-natives`](../core/natives/) | `ghostty-vt-natives/<classifier>/<lib>` + `.sha256` + build properties. | nothing |
+| [`ghostty-javafx`](../terminal/javafx/) | Optional JavaFX view, keyboard and mouse adapters. | `ghostty-vt`, JavaFX graphics |
+| [`ghostty-tamboui`](../terminal/tamboui/) | Optional [terminal widget](tamboui.md) and input handling. | `ghostty-vt`, `tamboui-tui`, optional Toolkit and Pty4J for `TerminalElement` |
+| [`ghostty-swing`](../terminal/swing/) | Optional Java2D renderer and Swing view (POC). | `ghostty-vt`, `java.desktop` |
 | [`examples`](../examples/src/main/examples/) | Standalone JBang examples compiled together by Maven. Not published. | |
 
 ## Packages and modules
@@ -24,6 +24,7 @@ your code ──► ghostty-vt (facade, hand-written)  ──► ghostty-vt-ffm 
 | `dk.xam.ghostty.vt` | `dk.xam.ghostty.vt` | facade |
 | `dk.xam.ghostty.javafx` | `dk.xam.ghostty.javafx` | optional frontend |
 | `dk.xam.ghostty.swing` | `dk.xam.ghostty.swing` | optional Swing frontend (POC) |
+| `dk.xam.ghostty.tamboui` | `dk.xam.ghostty.tamboui` | optional TamboUI frontend (POC) |
 | `dk.xam.ghostty.vt.ffm` | `dk.xam.ghostty.vt.ffm` | loader, platform mapping, inline helpers |
 | `dk.xam.ghostty.vt.ffm.generated` | `dk.xam.ghostty.vt.ffm` | jextract output (do not edit) |
 

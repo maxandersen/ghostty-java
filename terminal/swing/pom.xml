@@ -7,31 +7,18 @@
     <groupId>dk.xam.ghostty</groupId>
     <artifactId>ghostty-vt-java-parent</artifactId>
     <version>0.1.0-SNAPSHOT</version>
+    <relativePath>../../pom.xml</relativePath>
   </parent>
 
-  <artifactId>ghostty-tamboui</artifactId>
-  <name>Ghostty TamboUI</name>
+  <artifactId>ghostty-swing</artifactId>
+  <name>Ghostty Swing</name>
+  <properties>
+    <test.argLine>${native.access} --illegal-native-access=deny -Djava.awt.headless=true</test.argLine>
+  </properties>
   <dependencies>
     <dependency>
       <groupId>${project.groupId}</groupId>
       <artifactId>ghostty-vt</artifactId>
-    </dependency>
-    <dependency>
-      <groupId>dev.tamboui</groupId>
-      <artifactId>tamboui-tui</artifactId>
-      <version>${tamboui.version}</version>
-    </dependency>
-    <dependency>
-      <groupId>dev.tamboui</groupId>
-      <artifactId>tamboui-toolkit</artifactId>
-      <version>${tamboui.version}</version>
-      <optional>true</optional>
-    </dependency>
-    <dependency>
-      <groupId>org.jetbrains.pty4j</groupId>
-      <artifactId>pty4j</artifactId>
-      <version>0.13.12</version>
-      <optional>true</optional>
     </dependency>
     <dependency>
       <groupId>${project.groupId}</groupId>

@@ -4,7 +4,7 @@
 The widget renders the screen and translates TamboUI events into bytes for a local
 PTY or remote connection. It depends on `ghostty-vt` and `tamboui-tui` 0.7.0.
 For a local command, add `dev.tamboui:tamboui-toolkit:0.7.0` and
-`org.jetbrains.pty4j:pty4j:0.13.12`. [TerminalElement](../ghostty-tamboui/readme.md)
+`org.jetbrains.pty4j:pty4j:0.13.12`. [TerminalElement](../terminal/tamboui/README.md)
 fits directly into a Toolkit layout. Keep it across frames and close it when
 removed. The element owns the PTY and handles input and resizing. Your app
 owns the runner and decides what happens when the command exits.
@@ -184,7 +184,7 @@ delivers a `TerminalLink`. If the child tracks mouse events, use Shift+click.
 
 The callback receives the raw OSC 8 target without parsing or classifying it.
 Your app decides what to do with it. Nothing opens automatically. See the
-[runnable example](../ghostty-tamboui/readme.md) for a custom `demo:` link.
+[runnable example](../terminal/tamboui/README.md) for a custom `demo:` link.
 
 `label()` joins visible cells with the same target across soft wraps. A clipped
 or bounded scan sets `truncated()`. The raw `target()` and label are untrusted;

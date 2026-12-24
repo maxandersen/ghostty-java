@@ -1,5 +1,5 @@
 //JAVA 25+
-//SOURCES ../../../../ghostty-javafx/src/main/java/dk/xam/ghostty/javafx/KittyPng.java
+//SOURCES ../../../../terminal/javafx/src/main/java/dk/xam/ghostty/javafx/KittyPng.java
 //DEPS dk.xam.ghostty:ghostty-tamboui:0.1.0-SNAPSHOT
 //DEPS dk.xam.ghostty:ghostty-vt-natives:0.1.0-SNAPSHOT
 //DEPS dev.tamboui:tamboui-toolkit:0.7.0

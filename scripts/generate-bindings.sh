@@ -3,7 +3,7 @@
 # (include/ghostty/vt.h and everything it includes). Only symbols declared in
 # include/ghostty/** are emitted; libc/system types are filtered out.
 #
-#   scripts/generate-bindings.sh            # write into ghostty-vt-ffm/src/main/java
+#   scripts/generate-bindings.sh            # write into core/ffm/src/main/java
 #   scripts/generate-bindings.sh <outdir>   # write somewhere else (used by check-abi.sh)
 #
 # Requires jextract (jextract.version in third_party/ghostty.properties). Set JEXTRACT
@@ -14,7 +14,7 @@ require_src
 PKG=dk.xam.ghostty.vt.ffm.generated
 PKG_DIR="${PKG//.//}"
 HEADER_CLASS=GhosttyVt
-DEST_ROOT="${1:-$ROOT/ghostty-vt-ffm/src/main/java}"
+DEST_ROOT="${1:-$ROOT/core/ffm/src/main/java}"
 
 JEXTRACT="${JEXTRACT:-$(command -v jextract || true)}"
 for cand in "$ROOT/.tools/jextract-25/bin/jextract" "$HOME/.cache/jextract/jextract-25/bin/jextract"; do
