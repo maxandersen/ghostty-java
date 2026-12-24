@@ -118,6 +118,24 @@ No global thread-safety claims in the headers except: `ghostty_sys_set` is not t
 `render_state_end_update` may run while the terminal is being modified. This binding therefore
 serializes everything per terminal.
 
+## Terminal replies and PTY input
+
+Use your own `enqueueInput(byte[])` to queue replies and keystrokes for the PTY writer:
+
+```java
+t.effects().onWritePty(this::enqueueInput);
+t.write(ptyOutputChunk); // ESC[6n triggers a cursor position reply before write returns
+enqueueInput(t.input().encodeKey(TerminalInput.letter('c', TerminalInput.CTRL)));
+```
+
+Callbacks run synchronously inside `write()`; don't write to the same terminal from one (it
+throws). Exceptions from callbacks are rethrown from `write()` as `GhosttyCallbackException`.
+
+Register `t.effects().onProgramStatus(report -> ...)` to receive decoded OSC 7501
+reports. The immutable report can be queued for another thread. Registration also
+enables native support replies through `onWritePty`, in stream order. Pass
+`null` to unregister. Leave it unset if a remote terminal already answers.
+
 ## Raw bindings
 
 Everything in `include/ghostty/vt.h` is in `dk.xam.ghostty.vt.ffm.generated.GhosttyVt`

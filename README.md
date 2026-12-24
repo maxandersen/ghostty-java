@@ -5,20 +5,26 @@
 Use [Ghostty's terminal engine](https://github.com/ghostty-org/ghostty/tree/vt-1.0.1/include/ghostty/vt) from Java 25+.
 There are two parts to this project:
 
-1. **[The core library](#the-core-library)** turns a stream of bytes into a terminal screen you can inspect from Java. No display required.
-2. **[Optional terminal views](#optional-terminal-views)** display that screen in your application, starting with JavaFX. You can close the view and keep the terminal running.
+1. **[The core library (`ghostty-vt`)](#the-core-library)** turns a stream of bytes into a terminal screen you can inspect from Java. No display required.
+2. **[Libraries built on top of `ghostty-vt`](#terminal-views)** let you embed a terminal in your application, starting with JavaFX.
 
-Independent project, not affiliated with Ghostty. [Status](IMPLEMENTATION_STATUS.md): 0.1.0-SNAPSHOT, based on libghostty-vt 1.0.1.
+This is an independent project, not affiliated with Ghostty. [Status](IMPLEMENTATION_STATUS.md): 0.1.0-SNAPSHOT, based on libghostty-vt 1.0.1.
 
 ## The core library
 
-Think of the two ends of a terminal session. [JLine](https://github.com/jline/jline3) helps you read and edit a command line.
-[Aesh](https://github.com/aeshell/aesh) helps you build a shell with commands and completion.
-**`ghostty-vt` emulates the terminal those programs talk to.** It doesn't parse command arguments, launch a shell or manage a PTY.
+You can use [libghostty-vt](https://github.com/ghostty-org/ghostty/blob/vt-1.0.1/include/ghostty/vt.h) to build:
 
-For example, a download might print `Downloading 10%`, move the cursor back, erase the line and print `Done` in green.
-Stripping ANSI escape codes leaves both messages in the log. A terminal shows only **Done**.
-With `ghostty-vt` you can assert that in a test, inspect the color or render just the changed row.
+- Terminal emulators and multiplexers
+- Web terminals and remote sessions
+- Session recording and playback
+- Test harnesses for TUI apps
+- Agents and automation that read what a TUI is showing
+
+[JLine](https://github.com/jline/jline3) and [Aesh](https://github.com/aeshell/aesh) help you build applications that run **in** a terminal.
+`ghostty-vt` lets you build **the terminal itself** or inspect what those applications display.
+It doesn't launch a shell or manage a PTY.
+
+The core consists of two modules:
 
 * **`ghostty-vt-ffm`** exposes the complete libghostty-vt C API through generated Java 25+ Foreign Function & Memory (FFM) bindings. Use it directly if you want the native types and functions.
 * **`ghostty-vt`** adds a thin Java API. Feed it bytes, inspect the screen, track changes and encode input without allocating native buffers yourself. You still have access to the [raw bindings](docs/api-notes.md#raw-bindings).
@@ -65,9 +71,9 @@ void main() {
 
 Use `r.row(0).cell(0)` to inspect the styled “D”. For raw output, pass a `byte[]` or `MemorySegment` to `write`.
 
-## Optional terminal views
+## Terminal views
 
-The core doesn't draw anything. A view renders the screen and translates UI events into terminal input.
+The core handles the terminal protocol and tracks screen state. It doesn't draw anything. A view renders the screen and translates UI events into terminal input.
 For a live session your application connects the terminal to a process, PTY or remote service.
 
 ```mermaid
@@ -200,34 +206,7 @@ r.forEachDirtyRow(row -> row.forEachCell(cell -> draw(row.index(), cell.column()
 r.clean();   // next update reports only new damage (RenderDamage.None / Full / Rows[...])
 ```
 
-### Give terminal replies back to the PTY
-
-Use your own `enqueueInput(byte[])` to queue replies and keystrokes for the PTY writer:
-
-```java
-t.effects().onWritePty(this::enqueueInput);
-t.write(ptyOutputChunk); // ESC[6n triggers a cursor position reply before write returns
-enqueueInput(t.input().encodeKey(TerminalInput.letter('c', TerminalInput.CTRL)));
-```
-
-Callbacks run synchronously inside `write()`; don't write to the same terminal from one (it
-throws). Exceptions from callbacks are rethrown from `write()` as `GhosttyCallbackException`.
-
-Register `t.effects().onProgramStatus(report -> ...)` to receive decoded OSC 7501
-reports. The immutable report can be queued for another thread. Registration also
-enables native support replies through `onWritePty`, in stream order. Pass
-`null` to unregister. Leave it unset if a remote terminal already answers.
-
-## When borrowed things expire
-
-| Thing | Valid until |
-|---|---|
-| `TerminalRow`, `CellView` | next `RenderState.update()`/`close()` (`CellView`: only inside `forEachCell`) → `StaleViewException` |
-| pixels from `graphics().withPixels(id, seg -> …)` | the end of that callback (use `copyPixels` to keep) |
-| native handle in `withNativeHandle` | the end of that callback |
-| `TerminalCell`, `String`s, `Cursor`, `RenderColors`, `ImagePlacement`, `KittyImage` | forever (owned copies) |
-
-Details: [docs/ownership.md](docs/ownership.md).
+See [how long rows and cells stay valid](docs/ownership.md) and [how to send terminal replies back to a PTY](docs/api-notes.md#terminal-replies-and-pty-input).
 
 ## Why another Java binding for Ghostty?
 
