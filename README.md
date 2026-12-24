@@ -80,7 +80,7 @@ For a live session your application connects the terminal to a process, PTY or r
 flowchart TD
     FX["JavaFX · TerminalView"] --> VT["ghostty-vt · Java API"]
     T["TamboUI (idea)"] -.-> VT
-    S["Swing (idea)"] -.-> VT
+    S["Swing · TerminalView (POC)"] --> VT
     VT --> FFM["ghostty-vt-ffm · Java 25+ bindings"]
     FFM --> C["libghostty-vt · native engine"]
 ```
@@ -89,7 +89,7 @@ flowchart TD
 |---|---|---|
 | [JavaFX 27](#javafx-output-view) | `TerminalView` with keyboard, mouse, selection and paste support | Available in `ghostty-javafx` |
 | [TamboUI](docs/tamboui.md) | A terminal widget inside a TUI, or a Ghostty backend for a TamboUI app | Idea only |
-| [Swing](docs/swing.md) | A terminal component for Swing applications | Idea only |
+| [Swing](docs/swing.md) | Java2D renderer, Swing component and interactive PTY demo | POC in `ghostty-swing` |
 
 ### JavaFX output view
 

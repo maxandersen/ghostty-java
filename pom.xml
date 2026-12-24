@@ -27,6 +27,7 @@
     <module>ghostty-vt-natives</module>
     <module>ghostty-vt</module>
     <module>ghostty-javafx</module>
+    <module>ghostty-swing</module>
     <module>examples</module>
   </modules>
 

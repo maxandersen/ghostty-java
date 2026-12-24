@@ -13,6 +13,7 @@ your code ──► ghostty-vt (facade, hand-written)  ──► ghostty-vt-ffm 
 | `ghostty-vt` | `GhosttyTerminal`, `RenderState`, `TerminalRow`/`CellView`/`TerminalCell`, `TerminalEffects`, `Scrollback`, `TerminalInput`, `KittyGraphics`. | `ghostty-vt-ffm` (`requires transitive`) |
 | `ghostty-vt-natives` | `ghostty-vt-natives/<classifier>/<lib>` + `.sha256` + build properties. | nothing |
 | `ghostty-javafx` | Optional JavaFX view, keyboard and mouse adapters. | `ghostty-vt`, JavaFX graphics |
+| `ghostty-swing` | Optional Java2D renderer and Swing view (POC). | `ghostty-vt`, `java.desktop` |
 | [`examples`](../examples/src/main/examples/) | Standalone JBang examples compiled together by Maven. Not published. | |
 
 ## Packages and modules
@@ -21,6 +22,7 @@ your code ──► ghostty-vt (facade, hand-written)  ──► ghostty-vt-ffm 
 |---|---|---|
 | `dk.xam.ghostty.vt` | `dk.xam.ghostty.vt` | facade |
 | `dk.xam.ghostty.javafx` | `dk.xam.ghostty.javafx` | optional frontend |
+| `dk.xam.ghostty.swing` | `dk.xam.ghostty.swing` | optional Swing frontend (POC) |
 | `dk.xam.ghostty.vt.ffm` | `dk.xam.ghostty.vt.ffm` | loader, platform mapping, inline helpers |
 | `dk.xam.ghostty.vt.ffm.generated` | `dk.xam.ghostty.vt.ffm` | jextract output (do not edit) |
 
@@ -45,8 +47,8 @@ Design rules followed:
 
 `GhosttyTerminal` emulates a byte stream. It doesn't start a process, own a window or know
 which transport supplied the bytes. Keep JavaFX, PTYs, Valp and application frameworks out
-of `ghostty-vt`. A [TamboUI backend](tamboui.md) or [Swing frontend](swing.md)
-could consume the facade without changing those dependencies.
+of `ghostty-vt`. The [Swing frontend](swing.md) consumes the facade without changing those
+dependencies. A [TamboUI backend](tamboui.md) could do the same.
 
 The host owns the transport and the model. A local shell, a zmx attachment and a Rex stream
 can use the same view. Detaching a client must not kill a durable session. Keep pty4j as a

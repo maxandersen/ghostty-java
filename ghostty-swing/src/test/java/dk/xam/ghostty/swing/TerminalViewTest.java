@@ -1,0 +1,66 @@
+package dk.xam.ghostty.swing;
+
+import dk.xam.ghostty.vt.GhosttyTerminal;
+import org.junit.jupiter.api.Test;
+
+import javax.swing.SwingUtilities;
+import java.awt.Dimension;
+import java.awt.event.KeyEvent;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+
+import static java.awt.event.KeyEvent.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+class TerminalViewTest {
+    @Test void paintsDamageAndMovesCursorWithoutLeavingATrail() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            try (var terminal = GhosttyTerminal.create(4, 2)) {
+                terminal.setDefaultColors(0xffffff, 0x101010);
+                try (var view = new TerminalView(terminal, bytes -> {}, (cols, rows) -> {})) {
+                    view.setSize(view.getPreferredSize());
+                    var image = new BufferedImage(view.getWidth(), view.getHeight(), BufferedImage.TYPE_INT_RGB);
+                    var g = image.createGraphics();
+                    try {
+                        terminal.write("\033[48;2;12;34;56m \033[0m");
+                        view.paint(g);
+                        int w = image.getWidth() / 4;
+                        assertEquals(0xff0c2238, image.getRGB(1, 1));
+                        assertEquals(0xffffffff, image.getRGB(w, 0));
+                        terminal.write("\r\n\033[7m ");
+                        view.paint(g);
+                        assertEquals(0xff0c2238, image.getRGB(1, 1));
+                        assertEquals(0xff101010, image.getRGB(w, 0));
+                        assertEquals(0xffffffff, image.getRGB(1, image.getHeight() / 2 + 1));
+                    } finally {
+                        g.dispose();
+                    }
+                }
+                assertFalse(terminal.isClosed());
+            }
+        });
+    }
+
+    @Test void resizesAndEncodesKeysUsingTerminalModes() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            var bytes = new ByteArrayOutputStream();
+            var size = new Dimension();
+            try (var terminal = GhosttyTerminal.create(80, 24);
+                 var view = new TerminalView(terminal, bytes::writeBytes, size::setSize)) {
+                view.setSize(view.getPreferredSize().width / 2, view.getPreferredSize().height / 2);
+                view.doLayout();
+                assertEquals(new Dimension(40, 12), size);
+                assertEquals(40, terminal.columns());
+                assertEquals(12, terminal.rows());
+                terminal.write("\033[?1h");
+                view.processKeyEvent(new KeyEvent(view, KEY_TYPED, 0, 0, VK_UNDEFINED, 'ø'));
+                view.processKeyEvent(new KeyEvent(view, KEY_PRESSED, 0, 0, VK_UP, CHAR_UNDEFINED));
+                view.processKeyEvent(new KeyEvent(view, KEY_PRESSED, 0, CTRL_DOWN_MASK, VK_C, '\3'));
+                view.processKeyEvent(new KeyEvent(view, KEY_PRESSED, 0, 0, VK_ENTER, '\n'));
+                view.processKeyEvent(new KeyEvent(view, KEY_TYPED, 0, 0, VK_UNDEFINED, '\n'));
+                assertEquals("ø\033OA\3\r", bytes.toString(StandardCharsets.UTF_8));
+            }
+        });
+    }
+}
