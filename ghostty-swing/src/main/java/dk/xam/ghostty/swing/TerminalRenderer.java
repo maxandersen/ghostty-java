@@ -100,6 +100,10 @@ public final class TerminalRenderer {
                 fg = bg;
                 bg = swap;
             }
+            if (cell.selected()) {
+                fg = colors.background();
+                bg = colors.foreground();
+            }
             if (bg != colors.background()) {
                 g.setColor(new Color(bg));
                 g.fillRect(x, y, w, height);
