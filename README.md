@@ -88,7 +88,7 @@ flowchart TD
 | Integration | What it provides | Status |
 |---|---|---|
 | [JavaFX 27](#javafx-output-view) | `TerminalView` with keyboard, mouse, selection and paste support | Available in `ghostty-javafx` |
-| [TamboUI 0.7](docs/tamboui.md) | `TerminalWidget` renders a terminal inside a TUI, including Toolkit layouts | Experimental in `ghostty-tamboui` |
+| [TamboUI 0.7](docs/tamboui.md) | `TerminalWidget` embeds an interactive terminal in a TUI or Toolkit layout | Experimental in `ghostty-tamboui` |
 | [Swing](docs/swing.md) | A terminal component for Swing applications | Idea only |
 
 ### JavaFX output view
@@ -119,14 +119,17 @@ links, Kitty images and rendering a PNG without a display.
 
 ### TamboUI terminal widget
 
-Pipe a byte stream into a terminal inside a TamboUI panel:
+After the [local build](#try-it), open a real shell inside a TamboUI panel:
 
 ```sh
-printf 'Building...\r\033[2K\033[32mDone\033[0m\r\n' | jbang examples/src/main/examples/TamboTerminal.java -
+jbang examples/src/main/examples/TamboTerminal.java
 ```
 
-Use `frame.renderWidget(view, area)` or wrap the view with `Toolkit.widget(view)`.
-See the [widget guide](docs/tamboui.md) and [runnable example](examples/src/main/examples/TamboTerminal.java).
+Try an interactive program like Vim. Ctrl+C goes to the child. Type `exit`
+in the shell or press **Ctrl+]** to close the demo.
+
+The [example](examples/src/main/examples/TamboTerminal.java) owns the PTY.
+The [widget](docs/tamboui.md) renders output and encodes keyboard, mouse and paste events.
 
 ## Try it
 

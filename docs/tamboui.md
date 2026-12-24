@@ -1,18 +1,34 @@
 # A Ghostty terminal inside TamboUI
 
-`ghostty-tamboui` renders the visible screen of a `GhosttyTerminal` into a
-[TamboUI](https://github.com/tamboui/tamboui) buffer. It depends on `ghostty-vt`
-and `tamboui-core` 0.7.0. It doesn't need JavaFX, a display server or a PTY.
+`ghostty-tamboui` embeds a live `GhosttyTerminal` inside a [TamboUI](https://github.com/tamboui/tamboui) layout.
+The widget renders the screen and translates TamboUI events into bytes for a local
+PTY or remote connection. It depends on `ghostty-vt` and `tamboui-tui` 0.7.0.
+Only the example needs Pty4J, Toolkit and the JLine backend.
 
-After a [local build](../README.md#try-it), run the [Toolkit example](../examples/src/main/examples/TamboTerminal.java):
+## Try a shell
+
+After a [local build](../README.md#try-it), run the [example](../examples/src/main/examples/TamboTerminal.java) in a terminal:
 
 ```sh
 jbang examples/src/main/examples/TamboTerminal.java
-printf 'Building...\r\033[2K\033[32mDone\033[0m\r\n' | jbang examples/src/main/examples/TamboTerminal.java -
 ```
 
-The example renders a 48×5 terminal inside a rounded panel. With `-` it reads
-raw output until EOF and prints the final screen, not the history of updates.
+This starts a real shell in your current directory. Run `stty size`, resize the
+window and try again. Or launch a full-screen application directly:
+
+```sh
+jbang examples/src/main/examples/TamboTerminal.java vim
+```
+
+* Type `exit` to leave the shell. **Ctrl+]** ends the demo and terminates its child.
+  Ctrl+C goes to the child, not the outer application.
+* The wheel scrolls history unless the child requests mouse reports. Hold Shift
+  to prefer history if your outer terminal forwards modified wheel events.
+* The demo declines unsafe pastes, including multiline commands, when the
+  outer terminal identifies them as paste events.
+
+For noninteractive playback, `--sample` shows built-in output and `-` reads a
+raw byte stream until EOF. Both print the final 48×5 screen inside a panel.
 
 ## Low-level widget
 
@@ -54,21 +70,36 @@ import static dev.tamboui.toolkit.Toolkit.widget;
 var element = panel(" Shell ", widget(view)).rounded();
 ```
 
-## Live sessions
+## Wire up a live session
 
-* Feed output bytes to `terminal.write(...)` and request a redraw from the host.
-  Each draw captures the terminal and paints all visible cells, even into a fresh buffer.
-  During synchronized output (DEC 2026) the previous frame stays visible. Keep
-  drawing to allow the one-second timeout, or call `view.finishOutput()` at EOF
-  before the last draw.
-* The host owns focus and input. Route encoded keys, paste and
-  [terminal replies](api-notes.md#terminal-replies-and-pty-input) to your transport.
-  A widget doesn't start a shell or intercept outer TUI shortcuts.
-* Only the focused pane should set the outer cursor. After rendering, use
-  `view.cursor()` if non-null, visible and in the viewport. Add the widget
-  origin to its coordinates and check that the result is inside the pane.
-* Render and close the widget on the UI thread. Closing it releases the render
-  state, not the terminal. Use one active renderer per terminal.
+Use the same nonblocking queue for keys and [terminal replies](api-notes.md#terminal-replies-and-pty-input).
+Drain it on a writer thread. The example uses a bounded queue so a stalled
+child can't grow memory indefinitely.
+
+```java
+terminal.effects().onWritePty(this::enqueueInput);
+
+// In the event handler, after the application's own shortcuts:
+if (focused && view.handle(event, this::enqueueInput)) requestRedraw();
+
+// In the draw callback:
+frame.renderWidget(view, area);
+if (focused) view.placeCursor(frame);
+```
+
+`handle` returns true for consumed events, including local scrolling and rejected
+pastes. For a confirmation UI use `view.handle(event, this::enqueueInput, this::confirmUnsafePaste)`.
+Mouse coordinates use the last render area and a logical cell size of 1×1.
+Key encoding respects the child's application cursor and keyboard modes; the
+outer terminal determines which modifiers, repeats and releases reach the host.
+
+Feed output bytes to `terminal.write(...)` and request a redraw. Each draw
+paints the visible cells, even into a fresh buffer. During synchronized output
+(DEC 2026) the previous frame stays visible. Keep drawing to allow the one-second
+timeout, or call `view.finishOutput()` at EOF before the last draw.
+
+Render, route events and close the widget on the UI thread. Closing it releases
+the render state, not the terminal or transport. Use one active renderer per terminal.
 
 Text, wide cells, colors, selection and common SGR modifiers are supported.
 The outer terminal controls glyph widths and blink. Underline variants become

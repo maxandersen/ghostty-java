@@ -5,6 +5,11 @@ import dev.tamboui.buffer.Cell;
 import dev.tamboui.layout.Rect;
 import dev.tamboui.style.Color;
 import dev.tamboui.style.Style;
+import dev.tamboui.terminal.Frame;
+import dev.tamboui.tui.event.Event;
+import dev.tamboui.tui.event.KeyEvent;
+import dev.tamboui.tui.event.MouseEvent;
+import dev.tamboui.tui.event.PasteEvent;
 import dev.tamboui.widget.Widget;
 import dk.xam.ghostty.vt.CellStyle;
 import dk.xam.ghostty.vt.CellView;
@@ -15,14 +20,20 @@ import dk.xam.ghostty.vt.RenderColors;
 import dk.xam.ghostty.vt.RenderState;
 import dk.xam.ghostty.vt.Underline;
 
+import java.util.function.Consumer;
+import java.util.function.Predicate;
+
 /**
  * A fixed-grid view of a caller-owned terminal. Reuse one widget across frames and close it
  * when detached. Render and close on the UI thread; terminal writes may run elsewhere.
- * The host owns focus, input, cursor placement and terminal resizing.
+ * The host owns focus, transport and terminal resizing. Route focused events to
+ * {@link #handle(Event, Consumer)} and use {@link #placeCursor(Frame)} after drawing.
  */
 public final class TerminalWidget implements Widget, AutoCloseable {
     private final RenderState state;
     private Cursor cursor;
+    private Rect area = Rect.ZERO;
+    private Rect clip = Rect.ZERO;
 
     /** Attaches a view without taking ownership of the terminal. */
     public TerminalWidget(GhosttyTerminal terminal) {
@@ -34,6 +45,42 @@ public final class TerminalWidget implements Widget, AutoCloseable {
         return cursor;
     }
 
+    /** Show the child cursor on a focused frame, accounting for borders and clipping. */
+    public void placeCursor(Frame frame) {
+        if (cursor == null || !cursor.visible() || !cursor.inViewport()) return;
+        int x = area.x() + cursor.x(), y = area.y() + cursor.y();
+        if (clip.contains(x, y)) frame.setCursorPosition(x, y);
+    }
+
+    /** Route focused input, declining unsafe pastes. The sink should queue bytes without blocking. */
+    public boolean handle(Event event, Consumer<byte[]> send) {
+        return handle(event, send, text -> false);
+    }
+
+    /**
+     * Encode focused input using current terminal modes. Returns true for handled events,
+     * including local scrollback and declined pastes. Offer host shortcuts first.
+     */
+    public boolean handle(Event event, Consumer<byte[]> send, Predicate<String> confirmUnsafePaste) {
+        if (state.isClosed()) throw new IllegalStateException("TerminalWidget is closed");
+        var terminal = state.terminal();
+        byte[] bytes = switch (event) {
+            case KeyEvent key -> TerminalEvents.key(terminal.input(), key);
+            case PasteEvent paste -> terminal.input().encodePaste(paste.text(), confirmUnsafePaste);
+            case MouseEvent mouse when clip.contains(mouse.x(), mouse.y()) ->
+                    TerminalEvents.mouse(terminal, mouse, mouse.x() - area.x(), mouse.y() - area.y());
+            default -> null;
+        };
+        if (bytes == null) return false;
+        if (bytes.length > 0) {
+            if (!(event instanceof MouseEvent) && !terminal.scrollback().viewportAtBottom()) {
+                terminal.scrollback().scrollToBottom();
+            }
+            send.accept(bytes);
+        }
+        return true;
+    }
+
     /** Capture even an unterminated synchronized frame at EOF, then render as usual. */
     public void finishOutput() {
         state.update();
@@ -42,7 +89,8 @@ public final class TerminalWidget implements Widget, AutoCloseable {
 
     /** Draw the viewport at the area's origin, clipping rather than reflowing its contents. */
     @Override public void render(Rect area, Buffer buffer) {
-        Rect clip = area.intersection(buffer.area());
+        this.area = area;
+        clip = area.intersection(buffer.area());
         if (clip.isEmpty()) return;
         if (state.updateIfReady()) cursor = state.cursor();
         buffer.clear(clip);

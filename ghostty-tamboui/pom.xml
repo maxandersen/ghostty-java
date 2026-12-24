@@ -18,7 +18,7 @@
     </dependency>
     <dependency>
       <groupId>dev.tamboui</groupId>
-      <artifactId>tamboui-core</artifactId>
+      <artifactId>tamboui-tui</artifactId>
       <version>${tamboui.version}</version>
     </dependency>
     <dependency>
