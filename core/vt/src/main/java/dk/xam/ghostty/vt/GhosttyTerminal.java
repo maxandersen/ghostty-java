@@ -60,6 +60,7 @@ public final class GhosttyTerminal implements AutoCloseable {
     static final class NativeState implements Runnable {
         final Arena arena = Arena.ofShared();
         MemorySegment handle = MemorySegment.NULL;
+        MemorySegment search = MemorySegment.NULL;
         volatile boolean released;
         long holdStarted;
         int columns, rows, cellWidth, cellHeight, mouseWidth, mouseHeight;
@@ -88,6 +89,7 @@ public final class GhosttyTerminal implements AutoCloseable {
             released = true;
             System.getLogger(GhosttyTerminal.class.getName()).log(System.Logger.Level.WARNING,
                     "GhosttyTerminal was not closed; freeing native terminal from Cleaner");
+            if (!search.equals(MemorySegment.NULL)) ghostty_search_free(search);
             if (!handle.equals(MemorySegment.NULL)) ghostty_terminal_free(handle);
             arena.close();
         }
@@ -111,6 +113,7 @@ public final class GhosttyTerminal implements AutoCloseable {
     private final TerminalEffects effects;
     private final Scrollback scrollback;
     private final Selection selection;
+    private final Search search;
     private TerminalInput input;
     private KittyGraphics graphics;
 
@@ -143,6 +146,7 @@ public final class GhosttyTerminal implements AutoCloseable {
         effects = new TerminalEffects(this);
         scrollback = new Scrollback(this);
         selection = new Selection(this);
+        search = new Search(this, state);
     }
 
     /**
@@ -495,6 +499,9 @@ public final class GhosttyTerminal implements AutoCloseable {
     /** Selection on the active screen, including its scrollback. */
     public Selection selection() { return selection; }
 
+    /** One shared find session, owned by this terminal. */
+    public Search search() { return search; }
+
     /** Viewport scrolling and scrollback queries. */
     public Scrollback scrollback() {
         return scrollback;
@@ -601,6 +608,7 @@ public final class GhosttyTerminal implements AutoCloseable {
             for (RenderState rs : List.copyOf(renderStates)) rs.close();
             renderStates.clear();
             if (input != null) input.closeNative();
+            if (!state.search.equals(MemorySegment.NULL)) ghostty_search_free(state.search);
             closed = true;
             state.released = true;
             ghostty_terminal_free(handle);   // 1. no more callbacks after this

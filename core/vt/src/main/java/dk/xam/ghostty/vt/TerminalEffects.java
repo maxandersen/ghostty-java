@@ -2,12 +2,14 @@ package dk.xam.ghostty.vt;
 
 import dk.xam.ghostty.vt.ffm.generated.GhosttyTerminalBellFn;
 import dk.xam.ghostty.vt.ffm.generated.GhosttyTerminalProgramStatusFn;
-import java.util.function.Consumer;
+import dk.xam.ghostty.vt.ffm.generated.GhosttyTerminalProgressReportFn;
+import dk.xam.ghostty.vt.ffm.generated.GhosttyTerminalSemanticPromptFn;
 import dk.xam.ghostty.vt.ffm.generated.GhosttyTerminalPwdChangedFn;
 import dk.xam.ghostty.vt.ffm.generated.GhosttyTerminalTitleChangedFn;
 import dk.xam.ghostty.vt.ffm.generated.GhosttyTerminalWritePtyFn;
 
 import java.lang.foreign.MemorySegment;
+import java.util.function.Consumer;
 
 import static dk.xam.ghostty.vt.ffm.generated.GhosttyVt.*;
 import static java.lang.foreign.ValueLayout.JAVA_BYTE;
@@ -23,6 +25,8 @@ import static java.lang.foreign.ValueLayout.JAVA_BYTE;
  *   <tr><td>{@link #onTitleChanged}</td><td>TITLE_CHANGED</td><td>OSC 0/2 changed the title; read {@link GhosttyTerminal#title()}</td></tr>
  *   <tr><td>{@link #onPwdChanged}</td><td>PWD_CHANGED</td><td>OSC 7 changed the working directory; read {@link GhosttyTerminal#pwd()}</td></tr>
  *   <tr><td>{@link #onProgramStatus}</td><td>PROGRAM_STATUS</td><td>OSC 7501 status report or reset</td></tr>
+ *   <tr><td>{@link #onSemanticPrompt}</td><td>SEMANTIC_PROMPT</td><td>OSC 133 shell event</td></tr>
+ *   <tr><td>{@link #onProgress}</td><td>PROGRESS_REPORT</td><td>OSC 9;4 progress report or reset</td></tr>
  * </table>
  *
  * <p>All callbacks run synchronously inside {@link GhosttyTerminal#write} on the writing thread.
@@ -39,7 +43,9 @@ public final class TerminalEffects {
     private volatile PtyWriter ptyWriter;
     private volatile Runnable bell, titleChanged, pwdChanged;
     private volatile Consumer<ProgramStatus> programStatus;
-    private MemorySegment ptyStub, bellStub, titleStub, pwdStub, statusStub;
+    private volatile Consumer<SemanticPrompt> semanticPrompt;
+    private volatile Consumer<TerminalProgress> progress;
+    private MemorySegment ptyStub, bellStub, titleStub, pwdStub, statusStub, promptStub, progressStub;
 
     TerminalEffects(GhosttyTerminal t) {
         this.t = t;
@@ -118,6 +124,38 @@ public final class TerminalEffects {
                         dispatch("program_status", () -> programStatus.accept(ProgramStatus.copy(report))), t.arena());
             }
             set(GHOSTTY_TERMINAL_OPT_PROGRAM_STATUS(), action == null ? MemorySegment.NULL : statusStub, "PROGRAM_STATUS");
+            return this;
+        } finally {
+            t.exit();
+        }
+    }
+
+    /** Receive owned OSC 133 prompt and command boundaries from shell integration. */
+    public TerminalEffects onSemanticPrompt(Consumer<SemanticPrompt> action) {
+        t.enter();
+        try {
+            semanticPrompt = action;
+            if (action != null && promptStub == null) {
+                promptStub = GhosttyTerminalSemanticPromptFn.allocate((term, ud, event) ->
+                        dispatch("semantic_prompt", () -> semanticPrompt.accept(SemanticPrompt.copy(event))), t.arena());
+            }
+            set(GHOSTTY_TERMINAL_OPT_SEMANTIC_PROMPT(), action == null ? MemorySegment.NULL : promptStub, "SEMANTIC_PROMPT");
+            return this;
+        } finally {
+            t.exit();
+        }
+    }
+
+    /** Receive owned OSC 9;4 progress reports, including removal on full reset. */
+    public TerminalEffects onProgress(Consumer<TerminalProgress> action) {
+        t.enter();
+        try {
+            progress = action;
+            if (action != null && progressStub == null) {
+                progressStub = GhosttyTerminalProgressReportFn.allocate((term, ud, report) ->
+                        dispatch("progress_report", () -> progress.accept(TerminalProgress.copy(report))), t.arena());
+            }
+            set(GHOSTTY_TERMINAL_OPT_PROGRESS_REPORT(), action == null ? MemorySegment.NULL : progressStub, "PROGRESS_REPORT");
             return this;
         } finally {
             t.exit();
