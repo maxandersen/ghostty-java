@@ -74,11 +74,12 @@ public final class TerminalView extends JComponent implements AutoCloseable {
         addMouseMotionListener(mouse);
         addMouseWheelListener(mouse);
         addFocusListener(new FocusAdapter() {
-            @Override public void focusLost(FocusEvent e) { mouse.reset(); }
-        });
-        addFocusListener(new FocusAdapter() {
             @Override public void focusGained(FocusEvent e) { repaint(); }
-            @Override public void focusLost(FocusEvent e) { stopBlink(); repaint(); }
+            @Override public void focusLost(FocusEvent e) {
+                mouse.reset();
+                stopBlink();
+                repaint();
+            }
         });
         addHierarchyListener(e -> {
             if ((e.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0 && !isShowing()) {
