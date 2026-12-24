@@ -58,6 +58,33 @@ class LifecycleTest {
     }
 
     @Test
+    void attachedViewsCannotConsumeEachOthersChanges() {
+        try (var t = GhosttyTerminal.create(20, 5); var a = t.createRenderState()) {
+            a.update();
+            try (var b = t.createRenderState()) {
+                b.update();
+                t.write("first\r\n");
+                a.update();
+                a.clean();
+                b.update();
+                assertEquals("first", b.row(0).text());
+                b.clean();
+                t.write("second\r\n");
+                b.update();
+            }
+            a.update();
+            assertEquals("second", a.row(1).text());
+            a.clean();
+            a.update();
+            assertEquals(RenderDamage.NONE, a.damage());
+            try (var reopened = t.createRenderState()) {
+                reopened.update();
+                assertEquals("second", reopened.row(1).text());
+            }
+        }
+    }
+
+    @Test
     void renderStateCloseIndependentOfTerminal() {
         try (GhosttyTerminal t = GhosttyTerminal.create(10, 10)) {
             RenderState a = t.createRenderState();

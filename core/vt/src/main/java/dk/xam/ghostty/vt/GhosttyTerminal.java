@@ -188,6 +188,7 @@ public final class GhosttyTerminal implements AutoCloseable {
 
     // A render snapshot contains the OSC 8 flag but the URI lives on the mutable grid.
     long gridRevision;
+    long capturedRevision; // Last grid revision whose native dirty flags a renderer consumed.
 
     void enterMutating(String op) {
         enter();

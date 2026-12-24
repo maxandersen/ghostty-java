@@ -5,6 +5,7 @@ import dk.xam.ghostty.vt.ffm.generated.GhosttyCodepointBuffer;
 import dk.xam.ghostty.vt.ffm.generated.GhosttyColorRgb;
 import dk.xam.ghostty.vt.ffm.generated.GhosttyRenderStateColors;
 import dk.xam.ghostty.vt.ffm.generated.GhosttyRenderStateCursor;
+import dk.xam.ghostty.vt.ffm.generated.GhosttyRenderStateOverscan;
 import dk.xam.ghostty.vt.ffm.generated.GhosttyRenderStateRowId;
 import dk.xam.ghostty.vt.ffm.generated.GhosttyStyle;
 import dk.xam.ghostty.vt.ffm.generated.GhosttyStyleColor;
@@ -62,6 +63,7 @@ public final class RenderState implements AutoCloseable {
 
     long generation;
     private long gridRevision;
+    private boolean extraRow;
     private boolean closed;
     private boolean updated;
     private int cols, rows, cellWidthPx, cellHeightPx;
@@ -138,12 +140,20 @@ public final class RenderState implements AutoCloseable {
             terminal.enter();
             try {
                 if (respectHold && terminal.renderHeld()) return false;
-                gridRevision = terminal.gridRevision;
+                if (updated && gridRevision != terminal.capturedRevision) {
+                    // Another renderer consumed our dirty rows. Changing the overscan request
+                    // forces vt 1.0.1 to rebuild the viewport; setting DIRTY_FULL only marks it.
+                    GhosttyRenderStateOverscan.above(u64, (short) 0);
+                    GhosttyRenderStateOverscan.below(u64, (short) (extraRow ? 0 : 1));
+                    check(ghostty_render_state_set(state, GHOSTTY_RENDER_STATE_OPT_OVERSCAN(), u64), "OVERSCAN");
+                    extraRow = !extraRow;
+                }
                 cellWidthPx = terminal.cellWidthPx();
                 cellHeightPx = terminal.cellHeightPx();
                 generation++; // invalidate views before native memory changes
                 resetCursors();
                 GhosttyException.check(ghostty_render_state_update(state, terminal.handle()), "ghostty_render_state_update");
+                gridRevision = terminal.capturedRevision = terminal.gridRevision;
             } finally {
                 terminal.exit();
             }
