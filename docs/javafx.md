@@ -1,4 +1,11 @@
-# JavaFX output view
+# JavaFX terminal view
+
+For a live shell, run `jbang examples/src/main/examples/FxTerminal.java` after installing the snapshots.
+[FxTerminal.java](../examples/src/main/examples/FxTerminal.java) connects the view to a [PtySession](../terminal/README.md#local-sessions).
+It forwards keys, mouse input and resizes, coalesces refreshes on the FX thread and declines unsafe pastes.
+For OSC 8 metadata, register `view.links().setOnLink(link -> ...)` and call `hit.activate(modifiers)` from your chosen gesture.
+
+## Playback
 
 Build or stage the host native library as described in the [quick start](../README.md#try-it), then from the repository root:
 

@@ -28,9 +28,18 @@ source mode nothing is downloaded during the native build either.
 else was used). Tested: the build succeeds with all HTTP(S) traffic pointed at a dead proxy.
 
 Git fallback, for pinning an unreleased commit: `GHOSTTY_SOURCE_MODE=git scripts/pin-upstream.sh`
-clones `ghostty.repo` at `ghostty.commit` into `.ghostty-src/`; the other scripts honor the same
+clones `ghostty.repo` at `ghostty.commit` into `.ghostty-src/`; the native build scripts honor the same
 variable (git builds use `-Demit-lib-vt` and let Zig fetch dependencies). For `vt-1.0.1` both modes
 produce byte-identical libraries.
+
+### Refresh the bundled shell scripts
+
+Run `scripts/update-shell-integration.sh` after changing the source pin. It uses
+the same cached release source archive (downloading it if absent), verifies its
+pinned SHA-256, then copies the Bash, Zsh and Fish files and Ghostty license to
+`terminal/pty/src/main/resources/`. It doesn't need Zig or the dependency archive.
+Review changes against upstream `src/termio/shell_integration.zig` and check the
+license notices before committing. CI checks the local copy against the pin.
 
 ## Commands
 
@@ -39,7 +48,7 @@ scripts/install-zig.sh                     # optional: download Zig 0.17.1 into 
 scripts/pin-upstream.sh                    # fetch + verify release tarballs into .ghostty-dist/
 scripts/build-native.sh                    # host build → native-build/<classifier>/
 TARGET_CLASSIFIER=linux-x86_64 scripts/build-native.sh   # cross build (build-only evidence!)
-scripts/generate-bindings.sh               # regenerate ghostty-vt-ffm/…/generated (needs jextract 25)
+scripts/generate-bindings.sh               # regenerate core/ffm/…/generated (needs jextract 25)
 scripts/check-abi.sh                       # regen+diff, and declared ⊆ exported symbol check
 mvn verify
 ```
@@ -66,7 +75,7 @@ TARGET_CLASSIFIER=windows-aarch64 scripts/build-native.sh  # Arm64 JDK
 
 Copy each staged `native-build/<classifier>/` directory (DLL, checksum and provenance)
 to the same location in a Windows checkout. With JDK 25, run `mvn verify` on x64.
-On a native ARM64 JDK, use PowerShell to run `mvn -pl '!ghostty-javafx,!examples' verify`
+On a native ARM64 JDK, use PowerShell to run `mvn -pl '!terminal/javafx,!examples' verify`
 because JavaFX 27 has no Windows ARM64 graphics artifact.
 The natives module packages the combined jar and a classifier jar for each staged DLL.
 

@@ -30,7 +30,7 @@ Date: 2026-11-12 · Version 0.1.0-SNAPSHOT · Primary platform: macOS 26.0.1 / A
 ### Implemented (with tests)
 
 * **Build/repo**: Maven multi-module (`ghostty-vt-ffm`, `ghostty-vt`, `ghostty-vt-natives`,
-  `examples/*`), JPMS modules, Java 25 `release`, MIT `LICENSE`, `NOTICE`, `.github/workflows/ci.yml`.
+  `ghostty-terminal`, `ghostty-pty`, `ghostty-javafx`, `ghostty-tamboui`, `ghostty-swing`, `examples`), JPMS modules, Java 25 `release`, MIT `LICENSE`, `NOTICE`, `.github/workflows/ci.yml`.
 * **Scripts**: `pin-upstream.sh` (downloads the release tarballs; checks pinned SHA-256, the
   release `SHA256SUMS` and minisign signatures; refuses tampered files; git fallback mode),
   `build-native.sh` (offline `--system` build with an empty Zig cache, host + cross, reproducible
@@ -47,10 +47,11 @@ Date: 2026-11-12 · Version 0.1.0-SNAPSHOT · Primary platform: macOS 26.0.1 / A
   `RenderState` (reused native state/iterators, update/damage/clean, cursor, colors, rows,
   dirty-row iteration, image placements), `TerminalRow`/`CellView` (borrowed, generation-checked),
   owned `TerminalCell`/`CellStyle`/`TerminalColor`/…, `TerminalEffects` (write_pty, bell, title,
-  pwd), `Scrollback` (top/bottom/delta/row/prompt, scrollbar, row counts, max lines),
+  pwd, program status, semantic prompt, progress), `Search`, `Scrollback` (top/bottom/delta/row/prompt, scrollbar, row counts, max lines),
   `TerminalInput` (key, mouse, focus, paste encoders + paste safety), `KittyGraphics` (storage
   limit, storage generation, image metadata, scoped zero-copy pixels, owned copies, animation tick).
-* **Examples** (all run with one command, no PTY/UI): `smoke`, `ansi-stream`, `raw-ffm` (same
+* **Interactive examples**: `FxTerminal`, `SwingTerminal` and `TamboTerminal` share `PtySession`. See [terminal features](terminal/README.md).
+* **Headless examples**: `smoke`, `ansi-stream`, `raw-ffm` (same
   plain-text output as `ansi-stream`, raw bindings only, reads real native state), `render-damage`
   (+ micro-benchmark), `kitty-images`.
 * **Docs**: README, `docs/{architecture,ownership,native-build,compatibility,api-notes}.md`.
@@ -84,7 +85,7 @@ scripts/generate-bindings.sh   → Including 1449 ghostty symbols; Generated 104
 scripts/check-abi.sh           → OK: generated bindings are up to date
                                  OK: all 209 declared functions are exported by libghostty-vt.dylib
 mvn -B clean install           → ffm: Tests run: 14, Failures: 0 · facade: Tests run: 58, Failures: 0 · BUILD SUCCESS
-JAVA_HOME=<Temurin 25.0.5 x64> mvn -pl ghostty-vt-ffm,ghostty-vt test
+JAVA_HOME=<Temurin 25.0.5 x64> mvn -pl core/ffm,core/vt test
                                → platform osx-x86_64 (Rosetta 2): 14 + 58 tests, BUILD SUCCESS
 mvn -q -pl examples/<x> exec:exec   → smoke: "SMOKE OK"; ansi-stream and raw-ffm print identical screens
 mvn dependency:tree (ghostty-vt, ghostty-vt-ffm) → compile deps: only ghostty-vt-ffm; test: junit, natives, Gson (manifest check)
@@ -166,8 +167,8 @@ The first CI runs found three real problems, all fixed:
 | Maven Central release | groupId `dk.xam.ghostty` chosen; the `dk.xam` namespace must be verified on Central (DNS TXT on xam.dk); signing/staging setup not done (`-Prelease` only attaches sources + javadoc). |
 | License review for redistributed binaries | Statically linked third-party code (simdutf, wuffs, highway, …) fetched by the Zig build needs a NOTICE review before publishing `ghostty-vt-natives`. |
 | macOS notarization | Binaries are ad-hoc linker-signed only. |
-| Facade coverage of remaining callbacks | clipboard read/write (OSC 52), enquiry, XTVERSION, size/color-scheme/device-attribute queries, notifications, progress, semantic prompt, render hold — available via raw bindings only. |
-| Facade coverage of other subsystems | general formatting, selection gesture handles, search, snapshot/restore, OSC/SGR parsers, tracked grid refs, overscan, `vt_write_until`, compression, custom allocator, `sys` logging — raw only. |
+| Facade coverage of remaining callbacks | clipboard read/write (OSC 52), enquiry, XTVERSION, size/color-scheme/device-attribute queries, notifications, render hold — available via raw bindings only. |
+| Facade coverage of other subsystems | general formatting, selection gesture handles, snapshot/restore, OSC/SGR parsers, tracked grid refs, overscan, `vt_write_until`, compression, custom allocator, `sys` logging — raw only. |
 | Overscan | `RenderState` assumes no overscan (rows == viewport); setting overscan via the raw API breaks the row index mapping. |
-| Kitty PNG | Install `KittyPng.install()` from the JavaFX module or supply a host decoder via `KittyGraphics.installPngDecoder`. |
+| Kitty PNG | Install `KittyPng.install()` from `ghostty-terminal` or supply a host decoder via `KittyGraphics.installPngDecoder`. |
 | JBang scripts, native-image, Tamboui adapter | Optional extensions (plan §13), not started. |

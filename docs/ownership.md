@@ -34,6 +34,9 @@ never treated as a lifetime extension of native-owned memory.
   (write, resize, reset, effects registration, input encoding, graphics, render-state `update()`,
   close) with one `ReentrantLock` per terminal, so a terminal may be used from several threads, but
   there is no parallelism. Tested: writer thread + render thread.
+* Give each attached view its own render state. Native updates consume the terminal's dirty rows.
+  A view that missed those changes rebuilds its viewport on its next capture, so multiple views
+  can cost more than a single incremental renderer.
 * After `update()`, reading a render state does not touch the terminal, so a renderer thread may
   read while another thread writes to the terminal. A render state itself is not for concurrent
   readers; its own lock prevents `update()`/`close()` from racing whole-row operations.

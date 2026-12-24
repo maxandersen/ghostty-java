@@ -23,10 +23,14 @@
   </licenses>
 
   <modules>
-    <module>ghostty-vt-ffm</module>
-    <module>ghostty-vt-natives</module>
-    <module>ghostty-vt</module>
-    <module>ghostty-javafx</module>
+    <module>core/ffm</module>
+    <module>core/natives</module>
+    <module>core/vt</module>
+    <module>terminal/common</module>
+    <module>terminal/pty</module>
+    <module>terminal/javafx</module>
+    <module>terminal/tamboui</module>
+    <module>terminal/swing</module>
     <module>examples</module>
   </modules>
 
@@ -34,6 +38,7 @@
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <maven.compiler.release>25</maven.compiler.release>
     <junit.version>5.13.4</junit.version>
+    <tamboui.version>0.7.0</tamboui.version>
 
     <module.ffm>dk.xam.ghostty.vt.ffm</module.ffm>
     <module.facade>dk.xam.ghostty.vt</module.facade>
@@ -59,6 +64,16 @@
       <dependency>
         <groupId>${project.groupId}</groupId>
         <artifactId>ghostty-vt-natives</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>${project.groupId}</groupId>
+        <artifactId>ghostty-terminal</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>${project.groupId}</groupId>
+        <artifactId>ghostty-pty</artifactId>
         <version>${project.version}</version>
       </dependency>
       <dependency>

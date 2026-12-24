@@ -1,2 +1,4 @@
 # Generated jextract bindings: collapsed in GitHub diffs, excluded from language stats.
-ghostty-vt-ffm/src/main/java/dk/xam/ghostty/vt/ffm/generated/** linguist-generated=true
+core/ffm/src/main/java/dk/xam/ghostty/vt/ffm/generated/** linguist-generated=true
+terminal/pty/src/main/resources/shell-integration/** text eol=lf linguist-vendored=true
+terminal/pty/src/main/resources/META-INF/* text eol=lf linguist-vendored=true

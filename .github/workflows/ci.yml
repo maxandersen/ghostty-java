@@ -67,9 +67,9 @@ jobs:
             sh -c "ldd --version | head -1 && $JAVA_HOME/bin/java --enable-native-access=ALL-UNNAMED -cp '$cp' examples.Smoke"
       - name: Dependency tree must not contain UI/PTY libraries
         run: |
-          mvn -B -q -pl ghostty-vt,ghostty-vt-ffm dependency:tree -DoutputFile=deps.txt -DappendOutput=true
-          cat ghostty-vt*/deps.txt
-          ! grep -Ei 'javafx|swing|kotlin|jline|pty4j|intellij' ghostty-vt*/deps.txt
+          mvn -B -q -pl core/vt,core/ffm dependency:tree -DoutputFile=deps.txt -DappendOutput=true
+          cat core/*/deps.txt
+          ! grep -Ei 'javafx|swing|tamboui|kotlin|jline|pty4j|intellij' core/*/deps.txt
       - uses: actions/upload-artifact@v7
         with:
           name: natives-${{ matrix.classifier }}
@@ -111,12 +111,12 @@ jobs:
       # JavaFX 27 has no win-aarch64 graphics artifact on Maven Central.
       - name: Verify LLP64 layouts and core on Windows ARM64
         if: matrix.arch == 'aarch64'
-        run: mvn -B -pl '!ghostty-javafx,!examples' verify
+        run: mvn -B -pl '!terminal/javafx,!examples' verify
       - name: Smoke test with only the Windows classifier on the native classpath
         shell: pwsh
         run: |
-          $dllJar = (Get-Item ghostty-vt-natives/target/*-${{ matrix.windows }}.jar).FullName
-          java --enable-native-access=ALL-UNNAMED -cp "ghostty-vt/target/*;ghostty-vt-ffm/target/*;$dllJar" examples/src/main/examples/Smoke.java
+          $dllJar = (Get-Item core/natives/target/*-${{ matrix.windows }}.jar).FullName
+          java --enable-native-access=ALL-UNNAMED -cp "core/vt/target/*;core/ffm/target/*;$dllJar" examples/src/main/examples/Smoke.java
 
   bindings-up-to-date:
     # macOS is the canonical generation platform (exact diff). Linux checks LP64 equivalence:
@@ -146,6 +146,10 @@ jobs:
           xattr -dr com.apple.quarantine .tools 2>/dev/null || true
       - run: REQUIRE_SIGNATURE=1 scripts/pin-upstream.sh
       - run: scripts/build-native.sh
+      - name: Check bundled shell scripts against the pinned source
+        run: |
+          scripts/update-shell-integration.sh
+          git diff --exit-code -- terminal/pty/src/main/resources
       - name: Regenerate bindings and diff; check every declared function is exported
         run: scripts/check-abi.sh
 
@@ -175,7 +179,7 @@ jobs:
             (cd "native-build/$platform" && sha256sum -c -- *.sha256)
           done
           repo="$PWD/target/staging-deploy"
-          mvn -B -Prelease -pl ghostty-vt-ffm,ghostty-vt-natives,ghostty-vt,ghostty-javafx -am \
+          mvn -B -Prelease -pl '!examples' \
             -DaltSnapshotDeploymentRepository="snapshots::file://$repo" clean deploy
           for platform in "${platforms[@]}"; do
             test -s "$repo"/dk/xam/ghostty/ghostty-vt-natives/*-SNAPSHOT/*-"$platform".jar
