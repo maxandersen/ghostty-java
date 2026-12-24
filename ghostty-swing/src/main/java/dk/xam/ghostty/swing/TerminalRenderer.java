@@ -21,6 +21,7 @@ public final class TerminalRenderer {
     final int width, height;
     private final int ascent;
     private BufferedImage image;
+    private final KittyImages images = new KittyImages();
     private double scale;
 
     public TerminalRenderer(RenderState state, FontMetrics metrics) {
@@ -33,6 +34,7 @@ public final class TerminalRenderer {
 
     public void invalidate() {
         image = null;
+        images.clear();
     }
 
     /** Capture, paint at the origin and acknowledge damage. */
@@ -58,6 +60,7 @@ public final class TerminalRenderer {
         }
         state.clean();
         target.drawImage(image, 0, 0, w, h, null);
+        images.paint(target, state, width, height);
         // Keep the cursor out of the cache so movement doesn't leave a trail.
         var cursor = state.cursor();
         if (cursor.visible() && cursor.inViewport()) {
