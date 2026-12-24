@@ -3,6 +3,12 @@ name: ci
 on:
   push:
   pull_request:
+  workflow_dispatch:
+    inputs:
+      publish_snapshots:
+        description: Publish Maven snapshots to GitHub Packages (main only)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -142,3 +148,49 @@ jobs:
       - run: scripts/build-native.sh
       - name: Regenerate bindings and diff; check every declared function is exported
         run: scripts/check-abi.sh
+
+  publish-snapshots:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_snapshots
+    needs: [native-and-test, windows, bindings-up-to-date]
+    runs-on: ubuntu-24.04
+    concurrency: github-packages-snapshots
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: '25' }
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: natives-*
+          path: artifacts
+      - name: Assemble one snapshot from the six tested native builds
+        run: |
+          platforms=({osx,linux,windows}-{x86_64,aarch64})
+          mkdir -p native-build
+          for platform in "${platforms[@]}"; do
+            mv "artifacts/natives-$platform" "native-build/$platform"
+            (cd "native-build/$platform" && sha256sum -c -- *.sha256)
+          done
+          repo="$PWD/target/staging-deploy"
+          mvn -B -Prelease -pl ghostty-vt-ffm,ghostty-vt-natives,ghostty-vt,ghostty-javafx -am \
+            -DaltSnapshotDeploymentRepository="snapshots::file://$repo" clean deploy
+          for platform in "${platforms[@]}"; do
+            test -s "$repo"/dk/xam/ghostty/ghostty-vt-natives/*-SNAPSHOT/*-"$platform".jar
+          done
+          versions=("$repo"/dk/xam/ghostty/ghostty-vt-java-parent/*-SNAPSHOT)
+          test "${#versions[@]}" = 1
+          test -d "${versions[0]}"
+          echo "JRELEASER_PROJECT_VERSION=${versions[0]##*/}" >> "$GITHUB_ENV"
+      - name: Publish snapshots to GitHub Packages
+        uses: jreleaser/release-action@90ac653bb9c79d11179e65d81499f3f34527dcd5 # 2.5.0
+        with:
+          version: '1.27.0'
+          arguments: deploy
+          setup-java: 'false'
+        env:
+          JRELEASER_GITHUB_TOKEN: ${{ github.token }}
+          JRELEASER_DEPLOY_MAVEN_ARTIFACTORY_USERNAME: ${{ github.actor }}
+          JRELEASER_DEPLOY_MAVEN_ARTIFACTORY_PASSWORD: ${{ github.token }}

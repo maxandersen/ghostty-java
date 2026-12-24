@@ -25,8 +25,8 @@ JDK 25+, and the native-access flag: `--enable-native-access=ALL-UNNAMED` (class
 
 ## Install
 
-Not on Maven Central yet (groupId `dk.xam.ghostty`). Build locally
-(see below) and `mvn install`, then:
+Not on Maven Central yet. [Build locally](#build-from-source) or use a
+[GitHub Packages snapshot](#github-packages-snapshots) once published. Add:
 
 ```xml
 <dependency>
@@ -40,6 +40,44 @@ Not on Maven Central yet (groupId `dk.xam.ghostty`). Build locally
 
 Gradle: `implementation("dk.xam.ghostty:ghostty-vt:0.1.0-SNAPSHOT")` and
 `runtimeOnly("dk.xam.ghostty:ghostty-vt-natives:0.1.0-SNAPSHOT:osx-aarch64")`.
+
+### GitHub Packages snapshots
+
+GitHub requires authentication even for public Maven packages. Add this repository
+to your consuming project's POM, under `<repositories>`:
+
+```xml
+<repository>
+  <id>ghostty-java-github</id>
+  <url>https://maven.pkg.github.com/maxandersen/ghostty-java</url>
+  <releases><enabled>false</enabled></releases>
+  <snapshots><enabled>true</enabled></snapshots>
+</repository>
+```
+
+Add a matching server under `<servers>` in `~/.m2/settings.xml`. Set
+`GITHUB_USERNAME` and `GITHUB_PACKAGES_TOKEN` in your environment. Use a
+[classic personal access token](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-apache-maven-registry)
+with `read:packages` and access to the package. Keep credentials out of the POM.
+
+```xml
+<server>
+  <id>ghostty-java-github</id>
+  <username>${env.GITHUB_USERNAME}</username>
+  <password>${env.GITHUB_PACKAGES_TOKEN}</password>
+</server>
+```
+
+Use `mvn -U verify` to refresh snapshots. For JavaFX, replace `ghostty-vt` with
+`ghostty-javafx`. Omit the native classifier to use the combined six-platform
+JAR from CI instead of a single-platform JAR.
+
+**Publishing:** In GitHub Actions, choose **ci → Run workflow** on `main` and
+enable **Publish Maven snapshots to GitHub Packages**. Ordinary pushes and PRs
+never publish. After the test matrix passes, Maven stages the parent, libraries
+and six native builds in one deployment. JReleaser publishes only snapshots,
+using the job's `GITHUB_TOKEN` with `packages: write`. No personal token, GitHub
+release or Maven Central deployment is needed for publishing.
 
 ## Write bytes, read a row
 
