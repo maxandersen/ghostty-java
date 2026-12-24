@@ -117,3 +117,21 @@ No global thread-safety claims in the headers except: `ghostty_sys_set` is not t
 (call before other threads use the library); `search` APIs document thread-safe reads;
 `render_state_end_update` may run while the terminal is being modified. This binding therefore
 serializes everything per terminal.
+
+## Raw bindings
+
+Everything in `include/ghostty/vt.h` is in `dk.xam.ghostty.vt.ffm.generated.GhosttyVt`
+(jextract naming kept). Use them on a facade terminal, or on their own:
+
+```java
+t.withNativeHandle(h -> {                       // serialized with writes/close; don't leak h
+    try (Arena a = Arena.ofConfined()) {
+        MemorySegment x = a.allocate(JAVA_SHORT);
+        ghostty_terminal_get(h, GHOSTTY_TERMINAL_DATA_CURSOR_X(), x);
+    }
+});
+```
+
+Full raw-only program: [`examples/raw-ffm`](../examples/raw-ffm/src/main/java/examples/RawFfm.java).
+Call `GhosttyLibrary.load()` first for readable load errors. Avoid `import static GhosttyVt.*`
+next to the facade: its `GhosttyTerminal` layout field shadows the facade class.

@@ -60,3 +60,13 @@ fails. `GhosttyLibrary.nativeAccessEnabled()` and the load diagnostics report th
   `scripts/generate-bindings.sh`, review the generated diff, `mvn verify`.
 * API compatibility of this library: 0.x — no stability promise yet. The raw module follows the C
   ABI one-to-one, so its compatibility is upstream's.
+
+## How the native binary is chosen
+
+1. `-Dghostty.vt.library=/path/to/libghostty-vt.{dylib,so}` or `-Dghostty.vt.library=C:\path\to\ghostty-vt.dll`
+2. `-Dghostty.vt.useSystemLibrary=true` → `java.library.path`, then the OS loader
+3. bundled `ghostty-vt-natives` jar for the detected classifier (SHA-256 checked, extracted to a
+   temp dir or `-Dghostty.vt.extractDir`)
+
+The version is checked before use (same major, ≥ 1.0.1); failures report path, expected/actual
+version, OS/arch and the native-access flag. Never downloads anything.
