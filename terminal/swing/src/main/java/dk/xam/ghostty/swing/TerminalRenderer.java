@@ -19,6 +19,7 @@ import java.awt.image.BufferedImage;
 public final class TerminalRenderer {
     private final RenderState state;
     private final Font[] faces = new Font[4];
+    private final Font[] fallback = new Font[4];
     final int width, height;
     private final int ascent;
     private BufferedImage image;
@@ -30,7 +31,11 @@ public final class TerminalRenderer {
         width = metrics.charWidth('M');
         height = metrics.getHeight();
         ascent = metrics.getAscent();
-        for (int i = 0; i < faces.length; i++) faces[i] = metrics.getFont().deriveFont(i);
+        var logical = new Font(Font.MONOSPACED, Font.PLAIN, 1).deriveFont(metrics.getFont().getSize2D());
+        for (int i = 0; i < faces.length; i++) {
+            faces[i] = metrics.getFont().deriveFont(i);
+            fallback[i] = logical.deriveFont(i);
+        }
     }
 
     public void invalidate() {
@@ -115,8 +120,15 @@ public final class TerminalRenderer {
             g.setColor(new Color(fg));
             // Kitty placeholder runs are painted by the image overlay.
             if (cell.hasText() && cell.codePoint() != 0x10eeee) {
-                g.setFont(faces[flags & (CellStyle.BOLD | CellStyle.ITALIC)]);
-                g.drawString(cell.text(), x, y + ascent);
+                int style = flags & (CellStyle.BOLD | CellStyle.ITALIC);
+                String text = cell.text();
+                Font face = faces[style];
+                // Keep a grapheme together and retain Java2D's composite fallback for missing glyphs.
+                if (face.canDisplayUpTo(text) >= 0 && fallback[style].canDisplayUpTo(text) < 0) {
+                    face = fallback[style];
+                }
+                g.setFont(face);
+                g.drawString(text, x, y + ascent);
             }
             if (CellStyle.underline(flags) != Underline.NONE) g.fillRect(x, y + ascent + 1, w, 1);
             if ((flags & CellStyle.STRIKETHROUGH) != 0) g.fillRect(x, y + height / 2, w, 1);

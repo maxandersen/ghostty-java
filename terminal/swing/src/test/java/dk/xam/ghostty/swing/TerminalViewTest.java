@@ -5,6 +5,8 @@ import org.junit.jupiter.api.Test;
 
 import javax.swing.SwingUtilities;
 import java.awt.Dimension;
+import java.awt.Font;
+import java.awt.GraphicsEnvironment;
 import java.awt.event.KeyEvent;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
@@ -14,6 +16,23 @@ import static java.awt.event.KeyEvent.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class TerminalViewTest {
+    @Test void usesInstalledNerdFontForIconsAndAcceptsCustomGridFont() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            var font = new Font(Font.MONOSPACED, Font.PLAIN, 20);
+            try (var terminal = GhosttyTerminal.create(10, 2);
+                 var view = new TerminalView(terminal, _ -> {}, (c, r) -> {});
+                 var custom = new TerminalView(terminal, _ -> {}, (c, r) -> {}, font)) {
+                var families = GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames();
+                if (java.util.List.of(families).contains("JetBrainsMono Nerd Font Mono")) {
+                    assertEquals("JetBrainsMono Nerd Font Mono", view.getFont().getFamily());
+                    assertTrue(view.getFont().canDisplay(0xe674)); // eza XML icon
+                }
+                assertEquals(font, custom.getFont());
+                assertEquals(10 * custom.getFontMetrics(font).charWidth('M'), custom.getPreferredSize().width);
+            }
+        });
+    }
+
     @Test void paintsDamageAndMovesCursorWithoutLeavingATrail() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             try (var terminal = GhosttyTerminal.create(4, 2)) {

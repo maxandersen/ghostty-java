@@ -1,5 +1,6 @@
 package dk.xam.ghostty.swing;
 
+import dk.xam.ghostty.terminal.TerminalFontFamilies;
 import dk.xam.ghostty.terminal.TerminalLink;
 import dk.xam.ghostty.vt.Cursor;
 import dk.xam.ghostty.vt.GhosttyTerminal;
@@ -26,6 +27,7 @@ import java.awt.event.FocusEvent;
 import java.awt.event.HierarchyEvent;
 import java.awt.event.KeyEvent;
 import java.io.IOException;
+import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -55,17 +57,27 @@ public final class TerminalView extends JComponent implements AutoCloseable {
 
     /** Callbacks receive encoded input bytes and new PTY columns/rows on the EDT. */
     public TerminalView(GhosttyTerminal terminal, PtyWriter send, BiConsumer<Integer, Integer> resize) {
-        this(terminal, send, resize, () -> java.awt.Toolkit.getDefaultToolkit().getSystemClipboard());
+        this(terminal, send, resize, defaultFont());
+    }
+
+    static Font defaultFont() {
+        var installed = GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames();
+        return new Font(TerminalFontFamilies.preferred(List.of(installed)), Font.PLAIN, 16);
+    }
+
+    /** The supplied regular face determines the grid and mouse geometry for this view. */
+    public TerminalView(GhosttyTerminal terminal, PtyWriter send, BiConsumer<Integer, Integer> resize, Font font) {
+        this(terminal, send, resize, font, () -> java.awt.Toolkit.getDefaultToolkit().getSystemClipboard());
     }
 
     TerminalView(GhosttyTerminal terminal, PtyWriter send, BiConsumer<Integer, Integer> resize,
-                 Supplier<Clipboard> clipboard) {
+                 Font font, Supplier<Clipboard> clipboard) {
         this.clipboard = clipboard;
         this.terminal = terminal;
         this.send = send;
         this.resize = resize;
+        setFont(java.util.Objects.requireNonNull(font));
         state = terminal.createRenderState();
-        setFont(new Font(Font.MONOSPACED, Font.PLAIN, 16));
         renderer = new TerminalRenderer(state, getFontMetrics(getFont()));
         setPreferredSize(new Dimension(terminal.columns() * renderer.width, terminal.rows() * renderer.height));
         setFocusable(true);

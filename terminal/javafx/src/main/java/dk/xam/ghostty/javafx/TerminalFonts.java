@@ -1,11 +1,11 @@
 package dk.xam.ghostty.javafx;
 
+import dk.xam.ghostty.terminal.TerminalFontFamilies;
 import dk.xam.ghostty.vt.CellStyle;
 import javafx.scene.text.Font;
 import javafx.scene.text.FontPosture;
 import javafx.scene.text.FontWeight;
 
-import java.util.List;
 import java.util.Objects;
 
 /** The four terminal faces at one zoom level. Only the regular face sets grid metrics. */
@@ -21,19 +21,11 @@ public record TerminalFonts(Font regular, Font bold, Font italic, Font boldItali
 
     /** Prefer installed coding fonts, then platform monospace faces. No fonts are downloaded. */
     public static TerminalFonts defaults(double size) {
-        var installed = Font.getFamilies();
-        for (String family : List.of("JetBrainsMono Nerd Font Mono", "JetBrainsMono NFM",
-                "JetBrains Mono", "SF Mono", "Menlo", "Cascadia Mono", "Consolas",
-                "DejaVu Sans Mono", "Liberation Mono")) {
-            if (installed.contains(family)) {
-                var names = Font.getFontNames(family);
-                for (String name : names) {
-                    if (name.endsWith(" Regular")) return of(new Font(name, size));
-                }
-                return of(Font.font(family, size));
-            }
+        String family = TerminalFontFamilies.preferred(Font.getFamilies());
+        for (String name : Font.getFontNames(family)) {
+            if (name.endsWith(" Regular")) return of(new Font(name, size));
         }
-        return of(Font.font("Monospaced", size));
+        return of(Font.font(family, size));
     }
 
     /** Resolve siblings of a host-selected face, preserving it when a style is missing. */
