@@ -24,10 +24,11 @@ You can use [libghostty-vt](https://github.com/ghostty-org/ghostty/blob/vt-1.0.1
 `ghostty-vt` lets you build **the terminal itself** or inspect what those applications display.
 It doesn't launch a shell or manage a PTY.
 
-The core consists of two modules:
+The [core](core/) contains two Java modules and a native library package:
 
-* **`ghostty-vt-ffm`** exposes the complete libghostty-vt C API through generated Java 25+ Foreign Function & Memory (FFM) bindings. Use it directly if you want the native types and functions.
-* **`ghostty-vt`** adds a thin Java API. Feed it bytes, inspect the screen, track changes and encode input without allocating native buffers yourself. You still have access to the [raw bindings](docs/api-notes.md#raw-bindings).
+* **[`ghostty-vt`](core/vt/)** is the Java API. Feed it bytes, inspect the screen, track changes and encode input without allocating native buffers yourself.
+* **[`ghostty-vt-ffm`](core/ffm/)** exposes the complete libghostty-vt C API through generated Java 25+ Foreign Function & Memory (FFM) bindings. Use the [raw bindings](docs/api-notes.md#raw-bindings) directly if you want the native types and functions.
+* **[`ghostty-vt-natives`](core/natives/)** packages the [native binaries](#how-the-native-binary-is-chosen) for use at runtime.
 
 ### Try it with JBang
 
