@@ -5,6 +5,7 @@
 //DEPS ../../../../ghostty-vt-ffm/target/ghostty-vt-ffm-0.1.0-SNAPSHOT.jar
 //DEPS ../../../../ghostty-vt-natives/target/ghostty-vt-natives-0.1.0-SNAPSHOT.jar
 //DEPS org.jetbrains.pty4j:pty4j:0.13.12
+//DEPS org.slf4j:slf4j-nop:2.0.13
 //RUNTIME_OPTIONS --enable-native-access=ALL-UNNAMED
 
 package examples;
@@ -36,9 +37,16 @@ public final class SwingTerminal {
         var env = new HashMap<>(System.getenv());
         env.put("TERM", "xterm-256color");
         String[] command = args.length == 0 ? new String[]{env.getOrDefault("SHELL", "/bin/sh"), "-i"} : args;
-        var pty = new PtyProcessBuilder(command).setEnvironment(env).setInitialColumns(80).setInitialRows(24).start();
         try (var terminal = GhosttyTerminal.create(80, 24)) {
             terminal.graphics().setStorageLimit(32L << 20);
+            run(terminal, new PtyProcessBuilder(command).setEnvironment(env).setInitialColumns(80).setInitialRows(24).start());
+        }
+    }
+
+    private static void run(GhosttyTerminal terminal, PtyProcess pty) throws Exception {
+        try {
+            // Programs can query the PTY before the first Swing layout supplies actual cell metrics.
+            setPixelSize(pty, 80, 24, new Dimension(8, 16));
             var output = pty.getOutputStream();
             PtyWriter send = bytes -> {
                 try {
