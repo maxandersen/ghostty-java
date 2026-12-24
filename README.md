@@ -94,6 +94,18 @@ flowchart TD
 | [TamboUI 0.7](#tamboui-terminal-widget) | `TerminalElement` runs a local command. `TerminalWidget` displays a session you manage. | Experimental in `ghostty-tamboui` |
 | [Swing](docs/swing.md) | Java2D renderer, Swing component and interactive PTY demo | POC in `ghostty-swing` |
 
+### Rendering Shootout
+
+[Render the same animation six ways](examples/src/main/examples/Shootout.java). This example runs directly in a terminal with Java 25+ and JBang. It doesn't need the Maven build.
+
+```sh
+jbang examples/src/main/examples/Shootout.java
+```
+
+![One rotating torus split between Braille characters on the left and Kitty RGB graphics on the right](docs/shootout.png)
+
+On a terminal with Kitty graphics, press **k** then **v** and drag the divider. Press **Space** to freeze the scene, **←** or **→** to change it, and **q** to quit. [Controls, image input and how to read the counters](docs/tamboui.md#rendering-shootout).
+
 ### Playground and Inspector
 
 ![Playground running inside Inspector, with animated Braille waves, terminal modes and live progress reports](docs/inspector.png)

@@ -9,6 +9,32 @@ fits directly into a Toolkit layout. Keep it across frames and close it when
 removed. The element owns the PTY and handles input and resizing. Your app
 owns the runner and decides what happens when the command exits.
 
+## Rendering Shootout
+
+[Shootout.java](../examples/src/main/examples/Shootout.java) draws a scene once per frame, then encodes it as ASCII, half blocks, quadrants, sextants, Braille and solid RGB cells. **k** replaces the solid cells with Kitty graphics. Only enable that on a terminal that supports Kitty images. Missing boxes in the sextant panel mean the host font lacks Unicode Symbols for Legacy Computing.
+
+```sh
+cd examples/src/main/examples
+jbang Shootout.java
+jbang Shootout.java --kitty
+jbang Shootout.java /path/to/photo.png
+
+# After installing the host snapshots from the repository root:
+jbang FxTerminal.java jbang Shootout.java --kitty
+jbang SwingTerminal.java jbang Shootout.java --kitty
+jbang Inspector.java --kitty jbang Shootout.java --kitty
+```
+
+Try **v** to compare Braille and the sixth renderer. Drag horizontally to move the split. Both panels sample the same canvas, so the object stays put as you drag. **[** cycles the left renderer and **]** cycles the right. From a maximized panel, **v** uses that renderer on the left.
+
+- **1–6** or click a panel to maximize it. **0** returns to the grid. Drag to rotate the donut or wireframe cube.
+- **← / →** or the wheel cycle through the donut, plasma, wireframe cube, Mandelbrot zoom, starfield, fire, sunset, coffee and your optional image. Local images up to 16 megapixels are letterboxed to fit.
+- **Space** pauses. **+ / −** change animation speed. **q** or **Esc** exits.
+- **c** switches between color and monochrome. **d** applies ordered dithering to ASCII and the dot/block masks. Half blocks and RGB renderers keep their independent samples.
+- **i** toggles statistics. Use a larger window to see all counters. The minimum size is 42×13.
+
+**Reading the counters.** Resolution is the sample grid for each visible panel, not the physical display. The source assumes 8×16 pixels per cell and scales down to fit 960×720. The Kitty panel sends its entire visible crop each frame. Text panels only send changed cells. Bytes per frame count the UTF-8 panel payload including cursor moves, color escapes or Base64 image chunks, excluding dashboard text, screen clears and image cleanup. Estimated kB/s multiplies that frame's bytes by the recent application frame rate. Timing measures conversion and encoding, not shared scene generation, terminal I/O or display latency. Expect high bandwidth for animated Kitty graphics, especially when zoomed.
+
 ## Playground and Inspector
 
 From the repository root, `cd examples/src/main/examples`. Run the same [Playground](../examples/src/main/examples/Playground.java) directly in your terminal or inside any of the views:
