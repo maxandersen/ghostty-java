@@ -28,6 +28,7 @@
     <module>ghostty-vt</module>
     <module>ghostty-javafx</module>
     <module>ghostty-tamboui</module>
+    <module>ghostty-swing</module>
     <module>examples</module>
   </modules>
 

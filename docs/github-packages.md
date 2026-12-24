@@ -26,7 +26,7 @@ with `read:packages` and access to the package. Keep credentials out of the POM.
 ```
 
 Use `mvn -U verify` to refresh snapshots. For a view, replace `ghostty-vt` with
-`ghostty-javafx` or `ghostty-tamboui`. Omit the native classifier to use the combined six-platform
+`ghostty-javafx`, `ghostty-tamboui` or `ghostty-swing`. Omit the native classifier to use the combined six-platform
 JAR from CI instead of a single-platform JAR.
 
 ## Publishing snapshots

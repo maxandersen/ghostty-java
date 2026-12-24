@@ -6,7 +6,7 @@ Use [Ghostty's terminal engine](https://github.com/ghostty-org/ghostty/tree/vt-1
 There are two parts to this project:
 
 1. **[The core library (`ghostty-vt`)](#the-core-library)** turns a stream of bytes into a terminal screen you can inspect from Java. No display required.
-2. **[Libraries built on top of `ghostty-vt`](#terminal-views)** let you embed a terminal in a JavaFX application or try the [TamboUI proof of concept](#tamboui-terminal-widget).
+2. **[Libraries built on top of `ghostty-vt`](#terminal-views)** let you embed a terminal in JavaFX or try the [TamboUI](#tamboui-terminal-widget) and [Swing](docs/swing.md) proofs of concept.
 
 This is an independent project, not affiliated with Ghostty. [Status](IMPLEMENTATION_STATUS.md): 0.1.0-SNAPSHOT, based on libghostty-vt 1.0.1.
 
@@ -80,7 +80,7 @@ For a live session your application connects the terminal to a process, PTY or r
 flowchart TD
     FX["JavaFX · TerminalView"] --> VT["ghostty-vt · Java API"]
     T["TamboUI · TerminalWidget"] --> VT
-    S["Swing (idea)"] -.-> VT
+    S["Swing · TerminalView (POC)"] --> VT
     VT --> FFM["ghostty-vt-ffm · Java 25+ bindings"]
     FFM --> C["libghostty-vt · native engine"]
 ```
@@ -89,7 +89,7 @@ flowchart TD
 |---|---|---|
 | [JavaFX 27](#javafx-output-view) | `TerminalView` with keyboard, mouse, selection and paste support | Available in `ghostty-javafx` |
 | [TamboUI 0.7](#tamboui-terminal-widget) | `TerminalElement` runs a local command. `TerminalWidget` displays a session you manage. | Experimental in `ghostty-tamboui` |
-| [Swing](docs/swing.md) | A terminal component for Swing applications | Idea only |
+| [Swing](docs/swing.md) | Java2D renderer, Swing component and interactive PTY demo | POC in `ghostty-swing` |
 
 ### JavaFX output view
 
@@ -116,6 +116,16 @@ view.close();    // when removing the view; the caller still owns terminal
 
 See the [JavaFX guide](docs/javafx.md) for resizing, fonts, emoji, styling, input,
 links, Kitty images and rendering a PNG without a display.
+
+### Swing terminal view
+
+After the [local build](#try-it), open a shell in a Swing window:
+
+```sh
+jbang examples/src/main/examples/SwingTerminal.java
+```
+
+See the [Swing guide](docs/swing.md) to embed the view in your own application.
 
 ### TamboUI terminal widget
 
@@ -171,7 +181,7 @@ run `mvn -pl '!ghostty-javafx,!examples' install`.
 
 Not on Maven Central yet. [Build locally](#try-it) or use a
 [GitHub Packages snapshot](docs/github-packages.md) once published.
-For a view, replace `ghostty-vt` with `ghostty-javafx` or `ghostty-tamboui` in the dependencies below.
+For a view, replace `ghostty-vt` with `ghostty-javafx`, `ghostty-tamboui` or `ghostty-swing` in the dependencies below.
 
 ```xml
 <dependency>

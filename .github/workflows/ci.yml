@@ -175,7 +175,7 @@ jobs:
             (cd "native-build/$platform" && sha256sum -c -- *.sha256)
           done
           repo="$PWD/target/staging-deploy"
-          mvn -B -Prelease -pl ghostty-vt-ffm,ghostty-vt-natives,ghostty-vt,ghostty-javafx,ghostty-tamboui -am \
+          mvn -B -Prelease -pl ghostty-vt-ffm,ghostty-vt-natives,ghostty-vt,ghostty-javafx,ghostty-tamboui,ghostty-swing -am \
             -DaltSnapshotDeploymentRepository="snapshots::file://$repo" clean deploy
           for platform in "${platforms[@]}"; do
             test -s "$repo"/dk/xam/ghostty/ghostty-vt-natives/*-SNAPSHOT/*-"$platform".jar

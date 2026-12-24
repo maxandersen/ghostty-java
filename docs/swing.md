@@ -1,33 +1,59 @@
-# An optional Swing frontend
+# Swing terminal proof of concept
 
-Deferred idea, not a plan to replace JavaFX in Valp. A Swing host could embed a
-Ghostty terminal without adding OpenJFX or starting a second UI toolkit. That
-could suit IDE plugins and desktop tools that use Swing today. A desktop JDK
-also brings Java2D to Windows ARM64, where JavaFX 27 lacks a native graphics
-artifact. Verify that combination before promising support.
+## Run the interactive demo
 
-## Start with Graphics2D, not a widget
+From the repository root with a desktop JDK 25+, Maven, JBang and the
+[host native library](../README.md) in place:
 
-One optional module could depend on `ghostty-vt` and `java.desktop`. Let a
-renderer paint into a caller's `Graphics2D`, then put a thin `JComponent`
-around it. The same renderer could produce screenshots, thumbnails and
-recording frames in a headless JVM. Pin fonts, JDK and rendering hints for
-visual tests; don't assume identical pixels across platforms.
+```sh
+mvn -B verify
+jbang examples/src/main/examples/SwingTerminal.java
+```
 
-Keep escape parsing, scrollback, input protocols and selection semantics in
-the shared terminal layer. The frontend translates AWT events, measures text,
-paints cells and owns its graphics resources. The host owns the terminal and
-transport. Process output independently of the Swing event dispatch thread;
-coalesce repaint requests, never terminal bytes.
+[The demo](../examples/src/main/examples/SwingTerminal.java) uses the jars in
+this checkout's `target/` directories, not installed snapshots. It starts
+`$SHELL -i` (fallback: `/bin/sh -i`) in a pty4j pseudo-terminal. To choose
+another program, append its command and arguments, e.g. `/bin/bash --norc -i`.
 
-Start with dirty rows in a `BufferedImage`. Drop the image when hidden and
-redraw from the model when shown. A full repaint must also work after resize
-or a scale change. Try `copyArea` only if scroll damage is reliable, and
-`VolatileImage` only if measurements justify handling surface loss. Avoid
-embedding Swing inside JavaFX: two event threads and focus, IME and scaling
-bridges would complicate the comparison.
+Try `stty size` before and after resizing, Up to recall a command, and
+`printf '\033[1;4;32mHello\033[0m\n'` for bold underlined green text.
+Type `exit` to finish. Closing the window forcibly stops the demo process.
 
-## What would justify it?
+## Embed the view
+
+`ghostty-swing` depends only on `ghostty-vt` and the JDK's `java.desktop`.
+The host owns the terminal and transport. For example, given a
+`GhosttyTerminal terminal` and a thread-safe `PtyWriter send`:
+
+```java
+// Swing event dispatch thread
+terminal.effects().onWritePty(send); // replies to terminal queries
+var view = new dk.xam.ghostty.swing.TerminalView(terminal, send,
+        (columns, rows) -> resizePty(columns, rows));
+frame.add(view);
+frame.pack();
+frame.setVisible(true);
+view.requestFocusInWindow();
+
+// Transport reader thread, for each chunk
+terminal.write(buffer, 0, count);
+view.repaint();
+```
+
+The view resizes the model and calls the host's PTY resize callback.
+Keep both callbacks short: input and resize run on the EDT, while query
+replies run on the writer thread. Close the view on the EDT to release
+its render state, then close the terminal separately when done with it.
+
+`TerminalRenderer` also paints directly into a caller's `Graphics2D` without
+a window. It caches dirty rows in a scaled `BufferedImage` and overlays the
+cursor. The view drops that image when hidden. The POC handles typed text,
+Ctrl+letters, navigation and F1–F12, basic styles and a non-blinking cursor.
+It doesn't implement selection, clipboard, scrollback controls, mouse reporting,
+images or full input protocols. Font coverage and complex text depend on the
+JDK. The demo targets Unix shells; Windows ARM64 is unverified.
+
+## How to compare it with JavaFX
 
 Use the [replay harness](../benchmarks/README.md) with the same Pi, Vim, btop
 and cat streams, fonts, grids, native build and playback schedule. Compare

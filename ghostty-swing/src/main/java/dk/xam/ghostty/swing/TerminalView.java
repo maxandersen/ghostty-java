@@ -1,0 +1,126 @@
+package dk.xam.ghostty.swing;
+
+import dk.xam.ghostty.vt.GhosttyTerminal;
+import dk.xam.ghostty.vt.PtyWriter;
+import dk.xam.ghostty.vt.RenderState;
+import dk.xam.ghostty.vt.TerminalInput;
+import dk.xam.ghostty.vt.TerminalInput.Key;
+
+import javax.swing.JComponent;
+import java.awt.Color;
+import java.awt.Dimension;
+import java.awt.Font;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.event.HierarchyEvent;
+import java.awt.event.KeyEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.util.function.BiConsumer;
+
+import static java.awt.event.KeyEvent.*;
+
+/** EDT-owned view. The host writes output to the terminal, then calls repaint() from any thread. */
+public final class TerminalView extends JComponent implements AutoCloseable {
+    private final GhosttyTerminal terminal;
+    private final RenderState state;
+    private final TerminalRenderer renderer;
+    private final PtyWriter send;
+    private final BiConsumer<Integer, Integer> resize;
+    private int columns, rows;
+    private char highSurrogate;
+
+    /** Callbacks receive encoded keyboard bytes and new PTY columns/rows on the EDT. */
+    public TerminalView(GhosttyTerminal terminal, PtyWriter send, BiConsumer<Integer, Integer> resize) {
+        this.terminal = terminal;
+        this.send = send;
+        this.resize = resize;
+        state = terminal.createRenderState();
+        setFont(new Font(Font.MONOSPACED, Font.PLAIN, 16));
+        renderer = new TerminalRenderer(state, getFontMetrics(getFont()));
+        setPreferredSize(new Dimension(terminal.columns() * renderer.width, terminal.rows() * renderer.height));
+        setFocusable(true);
+        setFocusTraversalKeysEnabled(false);
+        setOpaque(true);
+        setBackground(Color.BLACK);
+        addMouseListener(new MouseAdapter() {
+            @Override public void mousePressed(MouseEvent e) { requestFocusInWindow(); }
+        });
+        addHierarchyListener(e -> {
+            if ((e.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0 && !isShowing()) renderer.invalidate();
+        });
+    }
+
+    @Override public void doLayout() {
+        if (state.isClosed() || getWidth() == 0 || getHeight() == 0) return;
+        int cols = Math.max(1, getWidth() / renderer.width);
+        int lines = Math.max(1, getHeight() / renderer.height);
+        if (cols == columns && lines == rows) return;
+        terminal.resize(cols, lines, renderer.width, renderer.height);
+        columns = cols;
+        rows = lines;
+        resize.accept(columns, rows);
+        repaint();
+    }
+
+    @Override protected void paintComponent(Graphics g) {
+        g.setColor(getBackground());
+        g.fillRect(0, 0, getWidth(), getHeight());
+        if (!state.isClosed()) renderer.paint((Graphics2D) g);
+    }
+
+    @Override protected void processKeyEvent(KeyEvent e) {
+        if (state.isClosed() || e.isMetaDown() || e.isConsumed()) return;
+        var key = translate(e);
+        if (key == null) return;
+        e.consume();
+        byte[] bytes = terminal.input().encodeKey(key);
+        if (bytes.length > 0) send.write(bytes);
+    }
+
+    private TerminalInput.KeyEvent translate(KeyEvent e) {
+        boolean ctrl = e.isControlDown() && !e.isAltDown();
+        if (e.getID() == KEY_TYPED && !ctrl) {
+            char ch = e.getKeyChar();
+            if (Character.isISOControl(ch)) return null; // already handled on press
+            if (Character.isHighSurrogate(ch)) {
+                highSurrogate = ch;
+                return null;
+            }
+            String text = Character.isLowSurrogate(ch) && highSurrogate != 0
+                    ? new String(new char[]{highSurrogate, ch}) : String.valueOf(ch);
+            highSurrogate = 0;
+            return TerminalInput.KeyEvent.press(TerminalInput.printable(0, 0).key(), 0, text, 0);
+        }
+        if (e.getID() != KEY_PRESSED) return null;
+        int mods = (e.isShiftDown() ? TerminalInput.SHIFT : 0) | (ctrl ? TerminalInput.CTRL : 0)
+                | (e.isAltDown() ? TerminalInput.ALT : 0);
+        int code = e.getKeyCode();
+        if (ctrl && code >= VK_A && code <= VK_Z) return TerminalInput.letter((char) ('a' + code - VK_A), mods);
+        if (code >= VK_F1 && code <= VK_F12) return Key.valueOf("F" + (code - VK_F1 + 1)).press(mods);
+        Key key = switch (code) {
+            case VK_ENTER -> Key.ENTER;
+            case VK_BACK_SPACE -> Key.BACKSPACE;
+            case VK_ESCAPE -> Key.ESCAPE;
+            case VK_TAB -> Key.TAB;
+            case VK_UP -> Key.ARROW_UP;
+            case VK_DOWN -> Key.ARROW_DOWN;
+            case VK_LEFT -> Key.ARROW_LEFT;
+            case VK_RIGHT -> Key.ARROW_RIGHT;
+            case VK_HOME -> Key.HOME;
+            case VK_END -> Key.END;
+            case VK_INSERT -> Key.INSERT;
+            case VK_DELETE -> Key.DELETE;
+            case VK_PAGE_UP -> Key.PAGE_UP;
+            case VK_PAGE_DOWN -> Key.PAGE_DOWN;
+            default -> null;
+        };
+        return key == null ? null : key.press(mods);
+    }
+
+    /** Releases only this view's resources, never the caller's terminal. */
+    @Override public void close() {
+        renderer.invalidate();
+        state.close();
+    }
+}
