@@ -54,6 +54,49 @@ send bracketed paste events; plain keystrokes can't be distinguished from typing
 For noninteractive playback, `--sample` shows built-in output and `-` reads a
 raw byte stream until EOF. Both print the final 48×5 screen inside a panel.
 
+## Kitty graphics
+
+The demo enables native graphics for `TERM=xterm-kitty`, `TERM=xterm-ghostty`
+or `TERM_PROGRAM=ghostty`. To opt in on another terminal that supports the
+Kitty graphics protocol, run:
+
+```sh
+jbang examples/src/main/examples/TamboTerminal.java --kitty
+```
+
+Inside a pane, try the same image in two splits:
+
+```sh
+kitten icat --transfer-mode=stream docs/terminal.png
+```
+
+Use direct transfers, not file paths or shared memory. Each child has its own
+32 MiB libghostty image store. The demo installs the same bounded ImageIO PNG
+decoder as the JavaFX view (`//SOURCES` loads just the decoder, not JavaFX).
+The child sees an 8×16 logical cell. On macOS and Linux the demo also sets
+the PTY's pixel dimensions for tools like `icat`.
+
+For your own application, set a storage limit with `terminal.graphics().setStorageLimit(...)`
+and set the cell geometry with `terminal.resize(cols, rows, 8, 16)` before feeding
+output. PNG uploads need a [decoder](javafx.md#kitty-images-in-javafx) installed once at startup.
+Use one `dk.xam.ghostty.tamboui.KittyOverlay` per view:
+
+```java
+try (var images = new KittyOverlay(tui.backend())) {
+    // Each frame: draw text first, then present visible images.
+    tui.draw(frame -> frame.renderWidget(view, area));
+    view.presentImages(images);
+    tui.backend().flush();
+    // Call images.clear() when hiding the pane.
+}
+```
+
+The overlay uploads decoded RGB/RGBA pixels using private host IDs. It reuses
+uploads when a pane moves and deletes only its own images. It supports fixed
+above-text placements and Unicode placeholder runs. Cropping is cell-aligned;
+subcell offsets, relative placements, negative fixed layers and animation
+scheduling aren't implemented. Plain buffer rendering alone is text-only.
+
 ## Low-level widget
 
 Use the [installation instructions](../README.md#install) with `ghostty-tamboui`
@@ -113,7 +156,7 @@ if (focused) view.placeCursor(frame);
 
 `handle` returns true for consumed events, including local scrolling and rejected
 pastes. For a confirmation UI use `view.handle(event, this::enqueueInput, this::confirmUnsafePaste)`.
-Mouse coordinates use the last render area and a logical cell size of 1×1.
+Mouse coordinates use the last render area and its cell geometry (1×1 if unspecified).
 Key encoding respects the child's application cursor and keyboard modes; the
 outer terminal determines which modifiers, repeats and releases reach the host.
 
@@ -127,8 +170,7 @@ the render state, not the terminal or transport. Use one active renderer per ter
 
 Text, wide cells, colors, selection and common SGR modifiers are supported.
 The outer terminal controls glyph widths and blink. Underline variants become
-a single underline. Overlines, underline colors, links and Kitty images aren't
-forwarded.
+a single underline. Overlines, underline colors and links aren't forwarded.
 
 ## A TamboUI backend is a different direction (not implemented)
 

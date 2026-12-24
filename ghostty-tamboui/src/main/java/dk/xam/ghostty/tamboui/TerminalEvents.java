@@ -3,7 +3,7 @@ package dk.xam.ghostty.tamboui;
 import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.tui.event.KeyModifiers;
 import dev.tamboui.tui.event.MouseEvent;
-import dk.xam.ghostty.vt.GhosttyTerminal;
+import dk.xam.ghostty.vt.RenderState;
 import dk.xam.ghostty.vt.TerminalInput;
 import dk.xam.ghostty.vt.TerminalInput.Key;
 import dk.xam.ghostty.vt.TerminalInput.KeyAction;
@@ -37,8 +37,9 @@ final class TerminalEvents {
         return input.encodeKey(new TerminalInput.KeyEvent(key.key(), action, mods, text, key.unshiftedCodePoint()), consumed);
     }
 
-    static byte[] mouse(GhosttyTerminal terminal, MouseEvent event, int x, int y) {
-        int cols = terminal.columns(), rows = terminal.rows();
+    static byte[] mouse(RenderState state, MouseEvent event, int x, int y) {
+        var terminal = state.terminal();
+        int cols = state.columns(), rows = state.rows();
         if (x >= cols || y >= rows) return null;
         if (!terminal.mouseTracking() || event.modifiers().shift()) {
             int delta = switch (event.kind()) {
@@ -67,9 +68,11 @@ final class TerminalEvents {
                 case NONE -> 0;
             };
         };
-        // TamboUI supplies cell positions, not physical pixels.
-        terminal.input().setMouseGeometry(cols, rows, 1, 1);
-        return terminal.input().encodeMouse(new TerminalInput.MouseEvent(action, button, modifiers(event.modifiers()), x, y));
+        // Keep CSI 16 t replies consistent with the grid used for Kitty images.
+        int cw = Math.max(1, state.cellWidthPx()), ch = Math.max(1, state.cellHeightPx());
+        terminal.input().setMouseGeometry(cols * cw, rows * ch, cw, ch);
+        return terminal.input().encodeMouse(new TerminalInput.MouseEvent(action, button, modifiers(event.modifiers()),
+                x * cw, y * ch));
     }
 
     private static int modifiers(KeyModifiers m) {

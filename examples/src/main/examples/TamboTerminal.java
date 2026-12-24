@@ -1,4 +1,5 @@
 //JAVA 25+
+//SOURCES ../../../../ghostty-javafx/src/main/java/dk/xam/ghostty/javafx/KittyPng.java
 //DEPS dk.xam.ghostty:ghostty-tamboui:0.1.0-SNAPSHOT
 //DEPS dk.xam.ghostty:ghostty-vt-natives:0.1.0-SNAPSHOT
 //DEPS dev.tamboui:tamboui-toolkit:0.7.0
@@ -16,6 +17,7 @@ import dev.tamboui.buffer.Buffer;
 import dev.tamboui.layout.Margin;
 import dev.tamboui.layout.Rect;
 import dev.tamboui.style.Color;
+import dev.tamboui.terminal.Backend;
 import dev.tamboui.terminal.Frame;
 import dev.tamboui.toolkit.element.RenderContext;
 import dev.tamboui.tui.TuiConfig;
@@ -24,11 +26,17 @@ import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.tui.event.MouseEvent;
 import dev.tamboui.tui.event.PasteEvent;
 import dev.tamboui.tui.event.ResizeEvent;
+import dk.xam.ghostty.javafx.KittyPng;
+import dk.xam.ghostty.tamboui.KittyOverlay;
 import dk.xam.ghostty.tamboui.TerminalWidget;
 import dk.xam.ghostty.vt.GhosttyTerminal;
 import dk.xam.ghostty.vt.TerminalMode;
 
 import java.io.IOException;
+import java.lang.foreign.Arena;
+import java.lang.foreign.FunctionDescriptor;
+import java.lang.foreign.Linker;
+import java.lang.foreign.ValueLayout;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -46,6 +54,7 @@ import static dev.tamboui.toolkit.Toolkit.widget;
 public class TamboTerminal {
     private final ArrayList<Pane> panes = new ArrayList<>();
     private final AtomicBoolean repaint = new AtomicBoolean(true);
+    private Backend kitty;
     private Layout root;
     private Pane active;
     private int nextId = 1;
@@ -65,6 +74,13 @@ public class TamboTerminal {
     }
 
     private void run(TuiRunner tui, String[] args) throws Exception {
+        boolean forceKitty = args.length > 0 && args[0].equals("--kitty");
+        if (forceKitty) args = java.util.Arrays.copyOfRange(args, 1, args.length);
+        if (forceKitty || "xterm-kitty".equals(System.getenv("TERM")) || "xterm-ghostty".equals(System.getenv("TERM"))
+                || "ghostty".equalsIgnoreCase(System.getenv("TERM_PROGRAM"))) {
+            KittyPng.install();
+            kitty = tui.backend();
+        }
         var size = tui.backend().size();
         active = new Pane(Rect.of(size.width(), size.height()), args);
         root = active;
@@ -78,6 +94,13 @@ public class TamboTerminal {
                 if (panes.isEmpty()) break;
                 if (repaint.getAndSet(false) || panes.stream().anyMatch(p -> p.terminal.mode(TerminalMode.SYNCHRONIZED_OUTPUT))) {
                     tui.draw(this::draw);
+                    if (kitty != null) {
+                        for (Pane pane : panes) {
+                            if (pane.bounds.inner(Margin.uniform(1)).isEmpty()) pane.images.clear();
+                            else pane.view.presentImages(pane.images);
+                        }
+                        kitty.flush();
+                    }
                 }
                 var event = tui.pollEvent(Duration.ofMillis(20));
                 if (event == null) continue;
@@ -225,10 +248,36 @@ public class TamboTerminal {
                 second ? area.height() - cut : cut);
     }
 
+    private static final int CELL_WIDTH = 8, CELL_HEIGHT = 16;
+
+    // Pty4J drops ws_xpixel/ws_ypixel. icat reads them from the PTY, not via a VT query.
+    private static boolean setPixelSize(PtyProcess process, int cols, int rows) {
+        if (!(process instanceof com.pty4j.unix.UnixPtyProcess unix)) return false;
+        long request = switch (System.getProperty("os.name")) {
+            case "Mac OS X" -> 0x80087467L;
+            case "Linux" -> 0x5414L;
+            default -> 0;
+        };
+        if (request == 0) return false;
+        try (var arena = Arena.ofConfined()) {
+            var linker = Linker.nativeLinker();
+            var ioctl = linker.downcallHandle(linker.defaultLookup().findOrThrow("ioctl"),
+                    FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT,
+                            ValueLayout.JAVA_LONG, ValueLayout.ADDRESS), Linker.Option.firstVariadicArg(2));
+            var size = arena.allocateFrom(ValueLayout.JAVA_SHORT, (short) rows, (short) cols,
+                    (short) Math.min(65535, cols * CELL_WIDTH), (short) Math.min(65535, rows * CELL_HEIGHT));
+            return (int) ioctl.invokeExact(unix.getPty().getMasterFD(), request, size) == 0;
+        } catch (Throwable failure) {
+            if (failure instanceof Error error) throw error;
+            return false;
+        }
+    }
+
     private final class Pane implements Layout, AutoCloseable {
         final int id = nextId++;
         final GhosttyTerminal terminal;
         final TerminalWidget view;
+        final KittyOverlay images = kitty == null ? null : new KittyOverlay(kitty);
         final PtyProcess pty;
         final ArrayBlockingQueue<byte[]> input = new ArrayBlockingQueue<>(1024);
         final ExecutorService workers = Executors.newVirtualThreadPerTaskExecutor();
@@ -249,10 +298,16 @@ public class TamboTerminal {
             }
             terminal = GhosttyTerminal.create(cols, rows);
             try {
+                if (images != null) {
+                    // The PTY reports cells, not pixels. Use an 8×16 logical cell for image sizing.
+                    terminal.resize(cols, rows, CELL_WIDTH, CELL_HEIGHT);
+                    terminal.graphics().setStorageLimit(32L << 20);
+                }
                 view = new TerminalWidget(terminal);
                 terminal.effects().onWritePty(input::add);
                 pty = new PtyProcessBuilder(command).setEnvironment(env).setRedirectErrorStream(true)
                         .setInitialColumns(cols).setInitialRows(rows).start();
+                if (images != null) setPixelSize(pty, cols, rows);
             } catch (IOException | RuntimeException e) {
                 terminal.close();
                 workers.close();
@@ -306,7 +361,9 @@ public class TamboTerminal {
             if (area.isEmpty()) return;
             if (area.width() != terminal.columns() || area.height() != terminal.rows()) {
                 terminal.resize(area.width(), area.height());
-                if (pty.isAlive()) pty.setWinSize(new WinSize(area.width(), area.height()));
+                if (pty.isAlive() && (images == null || !setPixelSize(pty, area.width(), area.height()))) {
+                    pty.setWinSize(new WinSize(area.width(), area.height()));
+                }
             }
             String title = " " + id + " ";
             if (this == active) {
@@ -322,7 +379,7 @@ public class TamboTerminal {
 
         @Override public void close() {
             writer.cancel(true);
-            try (terminal; view; workers; var in = pty.getInputStream(); var out = pty.getOutputStream()) {
+            try (terminal; view; images; workers; var in = pty.getInputStream(); var out = pty.getOutputStream()) {
                 if (pty.isAlive()) pty.destroyForcibly();
             } catch (IOException e) {
                 notice = "Failed to close pane " + id;

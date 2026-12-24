@@ -20,6 +20,7 @@ import dk.xam.ghostty.vt.RenderColors;
 import dk.xam.ghostty.vt.RenderState;
 import dk.xam.ghostty.vt.Underline;
 
+import java.io.IOException;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 
@@ -67,8 +68,8 @@ public final class TerminalWidget implements Widget, AutoCloseable {
         byte[] bytes = switch (event) {
             case KeyEvent key -> TerminalEvents.key(terminal.input(), key);
             case PasteEvent paste -> terminal.input().encodePaste(paste.text(), confirmUnsafePaste);
-            case MouseEvent mouse when clip.contains(mouse.x(), mouse.y()) ->
-                    TerminalEvents.mouse(terminal, mouse, mouse.x() - area.x(), mouse.y() - area.y());
+            case MouseEvent mouse when cursor != null && clip.contains(mouse.x(), mouse.y()) ->
+                    TerminalEvents.mouse(state, mouse, mouse.x() - area.x(), mouse.y() - area.y());
             default -> null;
         };
         if (bytes == null) return false;
@@ -79,6 +80,12 @@ public final class TerminalWidget implements Widget, AutoCloseable {
             send.accept(bytes);
         }
         return true;
+    }
+
+    /** Draw the last captured Kitty placements after TamboUI has written the text frame. */
+    public void presentImages(KittyOverlay overlay) throws IOException {
+        if (cursor == null || clip.isEmpty()) overlay.clear();
+        else overlay.present(state, area, clip);
     }
 
     /** Capture even an unterminated synchronized frame at EOF, then render as usual. */
@@ -113,7 +120,8 @@ public final class TerminalWidget implements Widget, AutoCloseable {
                 }
                 Style style = style(cell, defaults);
                 boolean clipped = width == CellWidth.WIDE && x + 1 == clip.right();
-                if (clipped || !cell.hasText()) {
+                // Never pass a child's virtual placement IDs through to the host terminal.
+                if (clipped || !cell.hasText() || cell.codePoint() == 0x10eeee) {
                     buffer.set(x, y, style == defaults ? blank : new Cell(" ", style));
                 } else {
                     buffer.set(x, y, new Cell(cell.text(), style));

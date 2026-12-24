@@ -60,6 +60,13 @@ class TerminalEventsTest {
             view.handle(MouseEvent.press(MouseButton.LEFT, 4, 3), sent::writeBytes);
             view.handle(MouseEvent.release(MouseButton.LEFT, 4, 3), sent::writeBytes);
             assertEquals("\033[<0;2;2M\033[<0;2;2m", sent.toString(UTF_8));
+
+            t.resize(10, 4, 8, 16);
+            t.write("\033[?1016h");
+            frame.renderWidget(view, new Rect(3, 2, 10, 4));
+            sent.reset();
+            view.handle(MouseEvent.press(MouseButton.LEFT, 4, 3), sent::writeBytes);
+            assertEquals("\033[<0;8;16M", sent.toString(UTF_8));
         }
     }
 
