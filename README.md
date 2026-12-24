@@ -2,21 +2,69 @@
 
 [![CI](https://github.com/maxandersen/ghostty-java/actions/workflows/ci.yml/badge.svg)](https://github.com/maxandersen/ghostty-java/actions/workflows/ci.yml)
 
-Use [Ghostty's terminal engine](https://github.com/ghostty-org/ghostty/tree/vt-1.0.1/include/ghostty/vt)
-from Java 25+. Call libghostty-vt directly, work with a thin Java API or embed a terminal in your application.
+Use [Ghostty's terminal engine](https://github.com/ghostty-org/ghostty/tree/vt-1.0.1/include/ghostty/vt) from Java 25+.
+There are two parts to this project:
+
+1. **[The core library](#the-core-library)** turns a stream of bytes into a terminal screen you can inspect from Java. No display required.
+2. **[Optional terminal views](#optional-terminal-views)** display that screen in your application, starting with JavaFX. You can close the view and keep the terminal running.
 
 Independent project, not affiliated with Ghostty. [Status](IMPLEMENTATION_STATUS.md): 0.1.0-SNAPSHOT, based on libghostty-vt 1.0.1.
 
-## Use libghostty-vt from Java
+## The core library
+
+Think of the two ends of a terminal session. [JLine](https://github.com/jline/jline3) helps you read and edit a command line.
+[Aesh](https://github.com/aeshell/aesh) helps you build a shell with commands and completion.
+**`ghostty-vt` emulates the terminal those programs talk to.** It doesn't parse command arguments, launch a shell or manage a PTY.
+
+For example, a download might print `Downloading 10%`, move the cursor back, erase the line and print `Done` in green.
+Stripping ANSI escape codes leaves both messages in the log. A terminal shows only **Done**.
+With `ghostty-vt` you can assert that in a test, inspect the color or render just the changed row.
 
 * **`ghostty-vt-ffm`** exposes the complete libghostty-vt C API through generated Java 25+ Foreign Function & Memory (FFM) bindings. Use it directly if you want the native types and functions.
 * **`ghostty-vt`** adds a thin Java API. Feed it bytes, inspect the screen, track changes and encode input without allocating native buffers yourself. You still have access to the [raw bindings](docs/api-notes.md#raw-bindings).
 
-Neither module requires a UI toolkit, shell or PTY. You can [inspect ANSI output](#write-bytes-read-a-row), test a terminal application or build your own renderer.
+### Try it with JBang
 
-## Embed a terminal in a Java application
+The snapshots aren't on Maven Central yet. [Build once with Maven](#try-it), then run these [JBang](https://www.jbang.dev/) commands from the repository root.
+The examples declare their dependencies and native-access flags.
 
-The higher-level components in `ghostty-java` build on the same terminal API. Your application owns the process and transport for a live session.
+```sh
+printf 'Downloading 10%%\r\033[2K\033[32mDone\033[0m\r\n' | jbang screen -
+```
+
+[screen](examples/ansi-stream/src/main/java/examples/AnsiStream.java) prints the final 80×24 screen as plain text, then with styles, followed by the cursor position.
+Look for `Done` on its own, first plain and then green.
+
+```sh
+# Compare the same built-in sample using the Java API and the raw C bindings.
+jbang screen
+jbang raw-vt
+```
+
+Both examples show the same text. [raw-vt](examples/raw-ffm/src/main/java/examples/RawFfm.java) calls the C API directly. To inspect your own raw output recording, use `jbang screen session.ansi`.
+
+### Write bytes, read a row
+
+```java
+import dk.xam.ghostty.vt.GhosttyTerminal;
+import dk.xam.ghostty.vt.RenderState;
+
+void main() {
+    try (GhosttyTerminal t = GhosttyTerminal.create(80, 24);
+         RenderState r = t.createRenderState()) {
+        t.write("Downloading 10%\r\033[2K\033[32mDone\033[0m\r\n");
+        r.update();
+        System.out.println(r.row(0).text()); // Done
+    }
+}
+```
+
+Use `r.row(0).cell(0)` to inspect the styled “D”. For raw output, pass a `byte[]` or `MemorySegment` to `write`.
+
+## Optional terminal views
+
+The core doesn't draw anything. A view renders the screen and translates UI events into terminal input.
+For a live session your application connects the terminal to a process, PTY or remote service.
 
 ```mermaid
 flowchart TD
@@ -33,26 +81,32 @@ flowchart TD
 | [TamboUI](docs/tamboui.md) | A terminal widget inside a TUI, or a Ghostty backend for a TamboUI app | Idea only |
 | [Swing](docs/swing.md) | A terminal component for Swing applications | Idea only |
 
+### JavaFX output view
+
 ![JavaFX playback showing ANSI colors, Unicode and text styles](docs/terminal.png)
 
-## Write bytes, read a row
+Run [the JavaFX example](examples/javafx-playback/src/main/java/examples/Playback.java) after the same local build:
 
-```java
-import dk.xam.ghostty.vt.GhosttyTerminal;
-import dk.xam.ghostty.vt.RenderState;
-
-void main() {
-    try (GhosttyTerminal t = GhosttyTerminal.create(80, 24);
-         RenderState r = t.createRenderState()) {
-        t.write("Hello \u001b[32mGhostty\u001b[0m!");
-        r.update();
-        System.out.println(r.row(0).text()); // Hello Ghostty!
-    }
-}
+```sh
+jbang playback                    # Open the sample above in a window
+mkdir -p target
+jbang playback --png              # Write target/terminal.png without a display
 ```
 
-The escape sequences turn “Ghostty” green. The row text contains only the characters.
-Use `r.row(0).cell(6)` to inspect the styled “G”. For raw output, pass a `byte[]` or `MemorySegment` to `write`.
+Append a raw recording path to either command to see its final screen. This example doesn't start a shell.
+
+On the FX thread, supply your own terminal and refresh after each batch of output:
+
+```java
+var view = new TerminalView(terminal);
+terminal.write(bytes);
+view.refresh();  // FX thread; uses dirty rows after the initial paint
+view.finishOutput(); // at EOF, publish even an unterminated synchronized frame
+view.close();    // when removing the view; the caller still owns terminal
+```
+
+See the [JavaFX guide](docs/javafx.md) for resizing, fonts, emoji, styling, input,
+links, Kitty images and rendering a PNG without a display.
 
 ## Try it
 
@@ -70,6 +124,8 @@ mvn install
 
 The download script checks SHA-256 hashes and verifies signatures if `minisign` is installed.
 Set `REQUIRE_SIGNATURE=1` to require signatures. See [native builds](docs/native-build.md) for other targets and existing Zig installations.
+
+Without JBang, run the examples with Maven:
 
 ```sh
 # Print the final screen as plain text, then with ANSI styles.
@@ -169,21 +225,6 @@ enables native support replies through `onWritePty`, in stream order. Pass
 | `TerminalCell`, `String`s, `Cursor`, `RenderColors`, `ImagePlacement`, `KittyImage` | forever (owned copies) |
 
 Details: [docs/ownership.md](docs/ownership.md).
-
-## JavaFX output view
-
-On the FX thread, supply your own terminal and refresh after each batch of output:
-
-```java
-var view = new TerminalView(terminal);
-terminal.write(bytes);
-view.refresh();  // FX thread; uses dirty rows after the initial paint
-view.finishOutput(); // at EOF, publish even an unterminated synchronized frame
-view.close();    // when removing the view; the caller still owns terminal
-```
-
-See the [JavaFX guide](docs/javafx.md) for resizing, fonts, emoji, styling, input,
-links, Kitty images and rendering a PNG without a display.
 
 ## Why another Java binding for Ghostty?
 

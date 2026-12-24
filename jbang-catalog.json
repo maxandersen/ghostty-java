@@ -1,0 +1,13 @@
+{
+  "aliases": {
+    "screen": {
+      "script-ref": "examples/ansi-stream/src/main/java/examples/AnsiStream.java"
+    },
+    "playback": {
+      "script-ref": "examples/javafx-playback/src/main/java/examples/Playback.java"
+    },
+    "raw-vt": {
+      "script-ref": "examples/raw-ffm/src/main/java/examples/RawFfm.java"
+    }
+  }
+}

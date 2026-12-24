@@ -1,3 +1,8 @@
+//JAVA 25+
+//DEPS dk.xam.ghostty:ghostty-vt-ffm:0.1.0-SNAPSHOT
+//DEPS dk.xam.ghostty:ghostty-vt-natives:0.1.0-SNAPSHOT
+//RUNTIME_OPTIONS --enable-native-access=ALL-UNNAMED
+
 package examples;
 
 import dk.xam.ghostty.vt.ffm.GhosttyLibrary;

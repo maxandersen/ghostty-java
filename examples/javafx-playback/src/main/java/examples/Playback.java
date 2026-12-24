@@ -1,3 +1,8 @@
+//JAVA 25+
+//DEPS dk.xam.ghostty:ghostty-javafx:0.1.0-SNAPSHOT
+//DEPS dk.xam.ghostty:ghostty-vt-natives:0.1.0-SNAPSHOT
+//RUNTIME_OPTIONS --enable-native-access=ALL-UNNAMED,javafx.graphics
+
 package examples;
 
 import dk.xam.ghostty.javafx.TerminalView;
