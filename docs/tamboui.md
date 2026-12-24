@@ -11,6 +11,11 @@ owns the runner and decides what happens when the command exits.
 
 ## Rendering Shootout
 
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="shootout.png">
+  <img src="shootout.gif" alt="A divider sweeps across one rotating torus, comparing Braille cells with Kitty RGB graphics">
+</picture>
+
 [Shootout.java](../examples/src/main/examples/Shootout.java) draws a scene once per frame, then encodes it as ASCII, half blocks, quadrants, sextants, Braille and solid RGB cells. **k** replaces the solid cells with Kitty graphics. Only enable that on a terminal that supports Kitty images. Missing boxes in the sextant panel mean the host font lacks Unicode Symbols for Legacy Computing.
 
 ```sh

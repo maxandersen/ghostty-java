@@ -102,13 +102,19 @@ flowchart TD
 jbang examples/src/main/examples/Shootout.java
 ```
 
-![One rotating torus split between Braille characters on the left and Kitty RGB graphics on the right](docs/shootout.png)
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/shootout.png">
+  <img src="docs/shootout.gif" alt="A divider sweeps across one rotating torus, comparing Braille cells with Kitty RGB graphics">
+</picture>
 
 On a terminal with Kitty graphics, press **k** then **v**. Drag the divider, move it with **h / l**, or press **a** to sweep automatically. Press **Space** to freeze the scene, **←** or **→** to change it, and **q** to quit. [Controls, image input and how to read the counters](docs/tamboui.md#rendering-shootout).
 
 ### Playground and Inspector
 
-![Playground running inside Inspector, with animated Braille waves, terminal modes and live progress reports](docs/inspector.png)
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/inspector.png">
+  <img src="docs/inspector.gif" alt="Playground draws Braille waves while Inspector displays the live progress meter and OSC reports">
+</picture>
 
 [Playground](examples/src/main/examples/Playground.java) is a TamboUI app. [Inspector](examples/src/main/examples/Inspector.java) is a terminal that shows what the app sends. Run them together after the [local build](#try-it):
 
@@ -122,6 +128,8 @@ Press **p** to watch the app's progress reports drive the inspector's meter. Use
 Run `jbang Inspector.java` alone to inspect your shell. Try `cd /tmp`, `false` and `vim`, or click a cell to see its colors and link target. [More demo commands](docs/tamboui.md#playground-and-inspector).
 
 ### One session, three views
+
+![MultiView: the same shell keeps running while TamboUI, Swing and JavaFX detach and reattach](docs/multiview.svg)
 
 [MultiView](examples/src/main/examples/MultiView.java) opens one shell in your terminal, a Swing window and a JavaFX window. Type in any view. Close both windows, detach the terminal view, then reattach: the same process, screen and scrollback are still there.
 

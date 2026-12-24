@@ -70,4 +70,16 @@ final screen visible while the rest of your app keeps running.
 
 Use `.theme(TerminalTheme.load(path))` to set colors and `.onStatusChanged(status -> title = status.title())` to follow shell reports on the UI thread. See [shared features](../README.md#shared-features).
 
-Use [TerminalWidget](../../docs/tamboui.md) for a session you manage yourself.
+### Embed a session you manage yourself
+
+[Inspector](../../examples/src/main/examples/Inspector.java) uses [TerminalWidget](../../docs/tamboui.md) to display a child process alongside its terminal state. Run it with [Playground](../../examples/src/main/examples/Playground.java) and press **p** to watch the child's OSC 9;4 reports update the meter and event log.
+
+```sh
+cd examples/src/main/examples
+jbang Inspector.java jbang Playground.java
+```
+
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="../../docs/inspector.png">
+  <img src="../../docs/inspector.gif" alt="Playground draws Braille waves while Inspector displays the live progress meter and OSC reports">
+</picture>

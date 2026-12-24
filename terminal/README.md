@@ -36,6 +36,10 @@ Close views before closing the session. Dispatch cleanup to the host thread, not
 
 ### Attaching more than one view
 
+![MultiView: the same shell keeps running while TamboUI, Swing and JavaFX detach and reattach](../docs/multiview.svg)
+
+Run `jbang examples/src/main/examples/MultiView.java` from the repository root after the local build. Use **F1**, **F2** and **F3** in the host terminal to detach or reattach each view, or click its name. **Ctrl+]** ends the session.
+
 [MultiView.java](../examples/src/main/examples/MultiView.java) keeps the session alive even with no views attached. Each attachment creates a new view on its toolkit thread, using the same `session.terminal()`. Closing the view releases only its render state. The host fans out output notifications and closes the session when the child exits or the user quits.
 
 All views share the grid, scroll position and selection. MultiView uses a fixed grid, lets Swing supply pixel measurements, disables JavaFX auto-resizing and clips the TamboUI view to the available space. Keyboard input works in all three; mouse input goes through Swing or TamboUI.
