@@ -1,5 +1,6 @@
 package dk.xam.ghostty.swing;
 
+import dk.xam.ghostty.terminal.TerminalLink;
 import dk.xam.ghostty.vt.GhosttyTerminal;
 import dk.xam.ghostty.vt.PtyWriter;
 import dk.xam.ghostty.vt.Selection;
@@ -21,6 +22,7 @@ final class TerminalMouse extends MouseAdapter {
     private final int cellWidth, cellHeight;
     private int width, height;
     private int pressed;
+    private TerminalLink pressedLink;
     private byte[] lastMotion;
     private double remainder;
     private boolean reporting, selecting, clearOnRelease;
@@ -37,6 +39,7 @@ final class TerminalMouse extends MouseAdapter {
 
     void resize(int columns, int rows) {
         autoscroll.stop();
+        pressedLink = null;
         width = columns * cellWidth;
         height = rows * cellHeight;
         terminal.input().setMouseGeometry(width, height, cellWidth, cellHeight);
@@ -47,6 +50,7 @@ final class TerminalMouse extends MouseAdapter {
     void reset() {
         autoscroll.stop();
         selecting = false;
+        pressedLink = null;
         pressed = 0;
         lastMotion = null;
         remainder = 0;
@@ -79,6 +83,8 @@ final class TerminalMouse extends MouseAdapter {
                 case 3 -> Selection.Unit.LINE;
                 default -> Selection.Unit.CELL;
             };
+            pressedLink = e.getClickCount() == 1 && inside(e)
+                    ? view.linkAt(e.getX() / cellWidth, e.getY() / cellHeight, modifiers(e)) : null;
             terminal.selection().start(x(e) / cellWidth, y(e) / cellHeight, unit);
             selecting = true;
             clearOnRelease = unit == Selection.Unit.CELL;
@@ -91,6 +97,7 @@ final class TerminalMouse extends MouseAdapter {
     @Override public void mouseDragged(MouseEvent e) {
         if (ignore(e)) return;
         if (selecting && (e.getModifiersEx() & BUTTON1_DOWN_MASK) != 0) {
+            pressedLink = null;
             clearOnRelease = false;
             dragColumn = x(e) / cellWidth;
             direction = e.getY() < 0 ? -1 : e.getY() >= height ? 1 : 0;
@@ -140,7 +147,15 @@ final class TerminalMouse extends MouseAdapter {
             if (clearOnRelease) terminal.selection().clear();
             e.consume();
             view.repaint();
+            var link = pressedLink;
+            pressedLink = null;
+            if (link != null && inside(e) && e.getX() / cellWidth == link.column()
+                    && e.getY() / cellHeight == link.row()) view.activate(link);
         }
+    }
+
+    private boolean inside(MouseEvent e) {
+        return e.getX() == x(e) && e.getY() == y(e);
     }
 
     @Override public void mouseMoved(MouseEvent e) {
@@ -170,15 +185,18 @@ final class TerminalMouse extends MouseAdapter {
         }
     }
 
+    private static int modifiers(MouseEvent e) {
+        return (e.isShiftDown() ? TerminalInput.SHIFT : 0) | (e.isControlDown() ? TerminalInput.CTRL : 0)
+                | (e.isAltDown() ? TerminalInput.ALT : 0) | (e.isMetaDown() ? TerminalInput.SUPER : 0);
+    }
+
     private boolean report(MouseEvent e, MouseAction action, int button, int count) {
         int id = switch (button) {
             case BUTTON2 -> 3; // Ghostty numbers right before middle
             case BUTTON3 -> 2;
             default -> button;
         };
-        int mods = (e.isShiftDown() ? TerminalInput.SHIFT : 0) | (e.isControlDown() ? TerminalInput.CTRL : 0)
-                | (e.isAltDown() ? TerminalInput.ALT : 0) | (e.isMetaDown() ? TerminalInput.SUPER : 0);
-        var bytes = terminal.input().encodeMouse(new TerminalInput.MouseEvent(action, id, mods, x(e), y(e)));
+        var bytes = terminal.input().encodeMouse(new TerminalInput.MouseEvent(action, id, modifiers(e), x(e), y(e)));
         e.consume();
         // Compare encoded reports, not cells: SGR pixel tracking preserves sub-cell moves.
         if (action == MouseAction.MOTION && Arrays.equals(lastMotion, bytes)) return false;

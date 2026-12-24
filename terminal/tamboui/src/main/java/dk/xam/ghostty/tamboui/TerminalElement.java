@@ -1,8 +1,5 @@
 package dk.xam.ghostty.tamboui;
 
-import com.pty4j.PtyProcess;
-import com.pty4j.PtyProcessBuilder;
-import com.pty4j.WinSize;
 import dev.tamboui.layout.Rect;
 import dev.tamboui.terminal.Frame;
 import dev.tamboui.toolkit.element.RenderContext;
@@ -12,27 +9,25 @@ import dev.tamboui.toolkit.event.EventResult;
 import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.tui.event.MouseEvent;
 import dev.tamboui.tui.event.PasteEvent;
-import dk.xam.ghostty.vt.GhosttyTerminal;
+import dk.xam.ghostty.pty.PtySession;
+import dk.xam.ghostty.terminal.TerminalStatus;
+import dk.xam.ghostty.terminal.TerminalTheme;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.util.HashMap;
 import java.util.Map;
-import java.util.concurrent.ArrayBlockingQueue;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 import java.util.function.Consumer;
 
 /** A focusable Toolkit element owning a local PTY. Keep it across frames and close it when removed. */
 public final class TerminalElement extends StyledElement<TerminalElement> implements AutoCloseable {
-    private final PtyProcessBuilder builder;
-    private final ArrayBlockingQueue<byte[]> input = new ArrayBlockingQueue<>(256);
-    private final ExecutorService workers = Executors.newVirtualThreadPerTaskExecutor();
-    private GhosttyTerminal terminal;
+    private final Map<String, String> env;
+    private final String[] command;
+    private PtySession session;
     private TerminalWidget view;
-    private PtyProcess process;
-    private Future<?> reader, writer;
+    private TerminalTheme theme;
+    private Consumer<TerminalStatus> onStatus;
+    private TerminalStatus lastStatus;
+    private boolean eof;
     private Runnable onExit;
     private Consumer<TerminalLink> onLink;
     private boolean closed;
@@ -40,12 +35,8 @@ public final class TerminalElement extends StyledElement<TerminalElement> implem
     /** Start at the first non-empty layout size. Arguments are literal; env overrides inherited variables. */
     public TerminalElement(Map<String, String> env, String... command) {
         if (command.length == 0) throw new IllegalArgumentException("Missing command");
-        var environment = new HashMap<>(System.getenv());
-        environment.put("TERM", "xterm-256color");
-        environment.remove("COLUMNS");
-        environment.remove("LINES");
-        environment.putAll(env);
-        builder = new PtyProcessBuilder(command.clone()).setEnvironment(environment).setRedirectErrorStream(true);
+        this.env = Map.copyOf(env);
+        this.command = command.clone();
         focusable();
     }
 
@@ -62,25 +53,25 @@ public final class TerminalElement extends StyledElement<TerminalElement> implem
         return this;
     }
 
+    /** Apply colors before launch or update the running terminal's defaults. */
+    public TerminalElement theme(TerminalTheme theme) {
+        this.theme = theme;
+        if (session != null) theme.applyTo(session.terminal());
+        return this;
+    }
+
+    /** Deliver the latest shell metadata once per changed snapshot on the UI thread. */
+    public TerminalElement onStatusChanged(Consumer<TerminalStatus> action) {
+        onStatus = action;
+        lastStatus = null;
+        return this;
+    }
+
     private void start(int cols, int rows) throws IOException {
-        terminal = GhosttyTerminal.create(cols, rows);
-        view = new TerminalWidget(terminal).onLink(onLink);
-        terminal.effects().onWritePty(input::add);
-        process = builder.setInitialColumns(cols).setInitialRows(rows).start();
-        var in = process.getInputStream();
-        var out = process.getOutputStream();
-        reader = workers.submit(() -> {
-            byte[] chunk = new byte[8192];
-            int n;
-            while ((n = in.read(chunk)) != -1) terminal.write(chunk, 0, n);
-            return null;
-        });
-        writer = workers.submit(() -> {
-            while (true) {
-                out.write(input.take());
-                out.flush();
-            }
-        });
+        session = new PtySession(cols, rows);
+        if (theme != null) theme.applyTo(session.terminal());
+        view = new TerminalWidget(session.terminal()).onLink(onLink);
+        session.start(env, command);
     }
 
     @Override public Size preferredSize(int width, int height, RenderContext context) {
@@ -90,26 +81,27 @@ public final class TerminalElement extends StyledElement<TerminalElement> implem
     @Override protected void renderContent(Frame frame, Rect area, RenderContext context) {
         if (closed) throw new IllegalStateException("Terminal closed");
         if (area.isEmpty()) return;
-        if (process == null) {
+        if (session == null) {
             try {
                 start(area.width(), area.height());
             } catch (IOException e) {
                 try { close(); } catch (IOException cleanup) { e.addSuppressed(cleanup); }
                 throw new UncheckedIOException(e);
             }
-        } else if (terminal.columns() != area.width() || terminal.rows() != area.height()) {
-            terminal.resize(area.width(), area.height());
-            if (process.isAlive()) process.setWinSize(new WinSize(area.width(), area.height()));
+        } else if (session.terminal().columns() != area.width() || session.terminal().rows() != area.height()) {
+            session.resize(area.width(), area.height());
         }
-        if (reader.state() == Future.State.FAILED) throw new IllegalStateException("PTY read failed", reader.exceptionNow());
-        if (writer.state() == Future.State.FAILED) throw new IllegalStateException("PTY write failed", writer.exceptionNow());
-        boolean eof = reader.isDone();
-        if (eof && !writer.isCancelled()) {
-            writer.cancel(true);
+        if (!eof && session.isFinished()) {
+            eof = true;
             view.finishOutput();
         }
         frame.renderWidget(view, area);
         if (!eof && id() != null && context.isFocused(id())) view.placeCursor(frame);
+        var status = session.status();
+        if (onStatus != null && !status.equals(lastStatus)) {
+            lastStatus = status;
+            onStatus.accept(status);
+        }
         if (eof && onExit != null) {
             var action = onExit;
             onExit = null;
@@ -118,20 +110,20 @@ public final class TerminalElement extends StyledElement<TerminalElement> implem
     }
 
     private boolean active() {
-        return !closed && reader != null && !reader.isDone();
+        return !closed && session != null && !session.isFinished();
     }
 
     @Override public EventResult handleKeyEvent(KeyEvent event, boolean focused) {
-        if (focused && active() && view.handle(event, input::add)) return EventResult.HANDLED;
+        if (focused && active() && view.handle(event, session::send)) return EventResult.HANDLED;
         return super.handleKeyEvent(event, focused);
     }
 
     @Override public EventResult handlePasteEvent(PasteEvent event) {
-        return active() && view.handle(event, input::add) ? EventResult.HANDLED : EventResult.UNHANDLED;
+        return active() && view.handle(event, session::send) ? EventResult.HANDLED : EventResult.UNHANDLED;
     }
 
     @Override public EventResult handleMouseEvent(MouseEvent event) {
-        if (!closed && view != null && (active() ? view.handle(event, input::add) : view.handleLink(event))) {
+        if (!closed && view != null && (active() ? view.handle(event, session::send) : view.handleLink(event))) {
             return EventResult.HANDLED;
         }
         return super.handleMouseEvent(event);
@@ -140,13 +132,8 @@ public final class TerminalElement extends StyledElement<TerminalElement> implem
     @Override public void close() throws IOException {
         if (closed) return;
         closed = true;
-        if (writer != null) writer.cancel(true);
-        try (var model = terminal; var widget = view; workers) {
-            if (process != null) {
-                try (var in = process.getInputStream(); var out = process.getOutputStream()) {
-                    if (process.isAlive()) process.destroyForcibly();
-                }
-            }
+        try (var child = session) {
+            if (view != null) view.close();
         }
     }
 }

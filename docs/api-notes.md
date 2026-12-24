@@ -51,9 +51,8 @@ loader *before* any generated class initializes ✔ (mismatch test uses a fake 2
 **Callbacks** (`GHOSTTY_TERMINAL_OPT_*`): synchronous, on the thread calling `vt_write`. They must
 not call `vt_write`/`vt_write_until` on the same terminal (“not reentrant, nothing checks”); reading
 (e.g. `GHOSTTY_TERMINAL_DATA_TITLE` inside `TITLE_CHANGED`) is allowed ✔. Wrapped: `WRITE_PTY` ✔,
-`BELL` ✔, `TITLE_CHANGED` ✔, `PWD_CHANGED` ✔. Raw only: clipboard read/write, enquiry, XTVERSION,
-size, color scheme, device attributes, desktop notification, progress, semantic prompt, render
-hold, reset, resize-window, unknown sequence, program status.
+`BELL` ✔, `TITLE_CHANGED` ✔, `PWD_CHANGED` ✔, `PROGRAM_STATUS`, `PROGRESS_REPORT` and `SEMANTIC_PROMPT`. Raw only: clipboard read/write, enquiry, XTVERSION,
+color scheme, device attributes, desktop notification, reset, resize-window, unknown sequence. The facade uses render hold and size reports internally.
 
 ## Render state (`render.h`)
 
@@ -95,7 +94,7 @@ hold, reset, resize-window, unknown sequence, program status.
 * Storage handle: `ghostty_terminal_get(t, DATA_KITTY_GRAPHICS, &g)` — borrowed until next
   mutating call. `ghostty_kitty_graphics_image(g, id)` → borrowed image handle (same rule).
 * `IMAGE_DATA_PIXELS` → `GhosttyString` of fully decoded pixels in `IMAGE_DATA_FORMAT`
-  (PNG/zlib decoded at transmission; PNG needs `KittyGraphics.installPngDecoder` at startup, e.g. `KittyPng.install()` in JavaFX).
+  (PNG/zlib decoded at transmission; PNG needs `KittyGraphics.installPngDecoder` at startup, e.g. `KittyPng.install()` in `ghostty-terminal`).
 * Three different generations: storage (`KITTY_GRAPHICS_DATA_GENERATION`: send/place/delete),
   per-image (`IMAGE_DATA_GENERATION`: pixel/frame changes), render placements
   (`RENDER_STATE_DATA_IMAGE_PLACEMENTS_GENERATION`: list changed, incl. scrolling) ✔.

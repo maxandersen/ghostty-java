@@ -24,12 +24,6 @@ class TerminalViewTest {
     }
     @AfterAll static void stop() { Platform.exit(); }
 
-    @Test void kittyPngRejectsOversizedHeaderBeforeReadingPixels() throws Exception {
-        // Valid 8192 x 8192 IHDR followed by only two pixels.
-        assertNull(KittyPng.decode(java.util.Base64.getDecoder().decode(
-                "iVBORw0KGgoAAAANSUhEUgAAIAAAACAACAYAAAByqspZAAAAEUlEQVR4nGP4z8Dwn1tMsQEADiwCwfgI+K0AAAAASUVORK5CYII=")));
-    }
-
     @Test void regionFitsContentAndKeepsPointerCoordinatesRelativeToGrid() throws Exception {
         var test = new FutureTask<Void>(() -> {
             try (var t = GhosttyTerminal.create(80, 24); var view = new TerminalView(t)) {

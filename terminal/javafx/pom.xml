@@ -18,7 +18,7 @@
   <dependencies>
     <dependency>
       <groupId>${project.groupId}</groupId>
-      <artifactId>ghostty-vt</artifactId>
+      <artifactId>ghostty-terminal</artifactId>
     </dependency>
     <dependency>
       <groupId>org.openjfx</groupId>

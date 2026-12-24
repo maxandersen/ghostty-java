@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 repo=${M2_REPO:-$HOME/.m2/repository}
 fx=${FX_CLASSIFIER:-mac-aarch64}
 platform=${GHOSTTYFX_PLATFORM:-macos-aarch64}
-cp=terminal/javafx/target/classes:core/vt/target/classes:core/ffm/target/classes:core/natives/target/classes
+cp=terminal/javafx/target/classes:terminal/common/target/classes:core/vt/target/classes:core/ffm/target/classes:core/natives/target/classes
 for mod in base graphics controls; do
   cp="$cp:$repo/org/openjfx/javafx-$mod/27/javafx-$mod-27-$fx.jar"
 done

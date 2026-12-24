@@ -15,7 +15,7 @@
   <dependencies>
     <dependency>
       <groupId>${project.groupId}</groupId>
-      <artifactId>ghostty-vt</artifactId>
+      <artifactId>ghostty-terminal</artifactId>
     </dependency>
     <dependency>
       <groupId>dev.tamboui</groupId>
@@ -29,9 +29,8 @@
       <optional>true</optional>
     </dependency>
     <dependency>
-      <groupId>org.jetbrains.pty4j</groupId>
-      <artifactId>pty4j</artifactId>
-      <version>0.13.12</version>
+      <groupId>${project.groupId}</groupId>
+      <artifactId>ghostty-pty</artifactId>
       <optional>true</optional>
     </dependency>
     <dependency>

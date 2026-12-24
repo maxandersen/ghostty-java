@@ -75,13 +75,15 @@ Use `r.row(0).cell(0)` to inspect the styled “D”. For raw output, pass a `by
 ## Terminal views
 
 The core handles the terminal protocol and tracks screen state. It doesn't draw anything. A view renders the screen and translates UI events into terminal input.
-For a live session your application connects the terminal to a process, PTY or remote service.
+All three views share [shell status, themes, links and Kitty graphics](terminal/README.md#shared-features). Add `ghostty-pty` to run a local shell, or supply your own remote connection.
 
 ```mermaid
 flowchart TD
-    FX["JavaFX · TerminalView"] --> VT["ghostty-vt · Java API"]
-    T["TamboUI · TerminalWidget"] --> VT
-    S["Swing · TerminalView (POC)"] --> VT
+    FX["JavaFX · TerminalView"] --> Common["ghostty-terminal"]
+    T["TamboUI · TerminalWidget"] --> Common
+    S["Swing · TerminalView (POC)"] --> Common
+    PTY["ghostty-pty · optional local session"] --> Common
+    Common --> VT["ghostty-vt · Java API"]
     VT --> FFM["ghostty-vt-ffm · Java 25+ bindings"]
     FFM --> C["libghostty-vt · native engine"]
 ```
@@ -99,6 +101,7 @@ flowchart TD
 Run [the JavaFX example](examples/src/main/examples/Playback.java) after the same local build:
 
 ```sh
+jbang examples/src/main/examples/FxTerminal.java      # Run an interactive shell
 jbang examples/src/main/examples/Playback.java        # Open the sample above in a window
 jbang examples/src/main/examples/Playback.java --png  # Write target/terminal.png without a display
 ```
@@ -224,7 +227,7 @@ normally just the host locally, or all six in the snapshot publishing workflow.
 Pass the native-access flag to the JVM:
 
 * Class path: `--enable-native-access=ALL-UNNAMED`
-* Module path: `--enable-native-access=dk.xam.ghostty.vt.ffm,dk.xam.ghostty.vt` (add `,javafx.graphics` for JavaFX)
+* Module path: `--enable-native-access=dk.xam.ghostty.vt.ffm,dk.xam.ghostty.vt` (add `,javafx.graphics` for JavaFX and `,dk.xam.ghostty.pty` for Unix PTY pixel sizes and foreground process lookup)
 
 See [compatibility and native library loading](docs/compatibility.md) for version checks and library overrides.
 

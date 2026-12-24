@@ -12,9 +12,11 @@ your code ──► ghostty-vt (facade, hand-written)  ──► ghostty-vt-ffm 
 | [`ghostty-vt-ffm`](../core/ffm/) | `…ffm.generated`: jextract output for **all** of `include/ghostty/vt.h` (209 functions). `…ffm`: `GhosttyLibrary` (loader + version check), `GhosttyPlatform`, `GhosttyInline` (inline helpers jextract can't bind). | nothing |
 | [`ghostty-vt`](../core/vt/) | `GhosttyTerminal`, `RenderState`, `TerminalRow`/`CellView`/`TerminalCell`, `TerminalEffects`, `Scrollback`, `TerminalInput`, `KittyGraphics`. | `ghostty-vt-ffm` (`requires transitive`) |
 | [`ghostty-vt-natives`](../core/natives/) | `ghostty-vt-natives/<classifier>/<lib>` + `.sha256` + build properties. | nothing |
-| [`ghostty-javafx`](../terminal/javafx/) | Optional JavaFX view, keyboard and mouse adapters. | `ghostty-vt`, JavaFX graphics |
-| [`ghostty-tamboui`](../terminal/tamboui/) | Optional [terminal widget](tamboui.md) and input handling. | `ghostty-vt`, `tamboui-tui`, optional Toolkit and Pty4J for `TerminalElement` |
-| [`ghostty-swing`](../terminal/swing/) | Optional Java2D renderer and Swing view (POC). | `ghostty-vt`, `java.desktop` |
+| [`ghostty-terminal`](../terminal/common/) | Shell status, links, themes, Kitty PNG and placements. | `ghostty-vt`, optional `java.desktop` for PNG |
+| [`ghostty-pty`](../terminal/pty/) | Local process, terminal, I/O and sizing. | `ghostty-terminal`, Pty4J |
+| [`ghostty-javafx`](../terminal/javafx/) | Optional JavaFX view, keyboard and mouse adapters. | `ghostty-terminal`, JavaFX graphics |
+| [`ghostty-tamboui`](../terminal/tamboui/) | Optional [terminal widget](tamboui.md) and input handling. | `ghostty-terminal`, `tamboui-tui`, optional Toolkit and `ghostty-pty` for `TerminalElement` |
+| [`ghostty-swing`](../terminal/swing/) | Optional Java2D renderer and Swing view (POC). | `ghostty-terminal`, `java.desktop` |
 | [`examples`](../examples/src/main/examples/) | Standalone JBang examples compiled together by Maven. Not published. | |
 
 ## Packages and modules
@@ -22,6 +24,8 @@ your code ──► ghostty-vt (facade, hand-written)  ──► ghostty-vt-ffm 
 | Package | JPMS module | Contents |
 |---|---|---|
 | `dk.xam.ghostty.vt` | `dk.xam.ghostty.vt` | facade |
+| `dk.xam.ghostty.terminal` | `dk.xam.ghostty.terminal` | shared features |
+| `dk.xam.ghostty.pty` | `dk.xam.ghostty.pty` | local sessions |
 | `dk.xam.ghostty.javafx` | `dk.xam.ghostty.javafx` | optional frontend |
 | `dk.xam.ghostty.swing` | `dk.xam.ghostty.swing` | optional Swing frontend (POC) |
 | `dk.xam.ghostty.tamboui` | `dk.xam.ghostty.tamboui` | optional TamboUI frontend (POC) |
@@ -35,7 +39,7 @@ non-package directory `ghostty-vt-natives/`) and the automatic module name
 
 Design rules followed:
 
-* **No parallel ABI.** The only hand-written native declarations are two bootstrap downcalls in
+* **No parallel ABI.** The only hand-written libghostty declarations are two bootstrap downcalls in
   `GhosttyLibrary` (`ghostty_build_info`, `ghostty_version`) needed to verify the library before the
   generated classes initialize; a test asserts their key values equal the generated constants.
   Generation routes symbol lookup through `GhosttyLibrary.symbolLookup()` and selects
@@ -43,7 +47,7 @@ Design rules followed:
 * **No Java screen model.** Rows/cells are read on demand from the native render state.
 * **Escape hatch everywhere.** `withNativeHandle` on terminal and render state; the raw module is a
   normal public API.
-* **Accessors, not a god class**: `effects()`, `scrollback()`, `input()`, `graphics()`.
+* **Accessors, not a god class**: `effects()`, `scrollback()`, `input()`, `graphics()`, `search()`.
 
 ## Who owns a terminal?
 
@@ -52,7 +56,8 @@ which transport supplied the bytes. Keep JavaFX, PTYs, Valp and application fram
 of `ghostty-vt`. The [TamboUI widget](tamboui.md) and [Swing view](swing.md) use the same
 facade as JavaFX without depending on it.
 
-The host owns the transport and the model. A local shell, a zmx attachment and a Rex stream
+The terminal owns the state. The session owns the connection. The view owns the presentation.
+The host can manage its own transport or use [PtySession](../terminal/README.md#local-sessions). A local shell, a zmx attachment and a Rex stream
 can use the same view. Detaching a client must not kill a durable session. Keep pty4j as a
 supported path for Windows ConPTY (including `cmd.exe`, PowerShell and `wsl.exe`) and Unix.
 A JVM running inside WSL uses a Linux PTY. Any faster Unix reader should be optional and

@@ -6,13 +6,12 @@ From the repository root with a desktop JDK 25+, Maven, JBang and the
 [host native library](../README.md) in place:
 
 ```sh
-mvn -B verify
+mvn -B install
 jbang examples/src/main/examples/SwingTerminal.java
 ```
 
-[The demo](../examples/src/main/examples/SwingTerminal.java) uses the jars in
-this checkout's `target/` directories, not installed snapshots. It starts
-`$SHELL -i` (fallback: `/bin/sh -i`) in a pty4j pseudo-terminal. To choose
+[The demo](../examples/src/main/examples/SwingTerminal.java) uses the installed snapshots.
+It starts the default shell in a [PtySession](../terminal/README.md#local-sessions). To choose
 another program, append its command and arguments, e.g. `/bin/bash --norc -i`.
 
 Try `stty size` before and after resizing, Up to recall a command, and
@@ -21,7 +20,7 @@ Type `exit` to finish. Closing the window forcibly stops the demo process.
 
 ## Embed the view
 
-`ghostty-swing` depends only on `ghostty-vt` and the JDK's `java.desktop`.
+`ghostty-swing` depends on `ghostty-terminal` and the JDK's `java.desktop`.
 The host owns the terminal and transport. For example, given a
 `GhosttyTerminal terminal` and a thread-safe `PtyWriter send`:
 
@@ -61,12 +60,13 @@ cursor when the terminal requests it. Font coverage depends on the JDK.
   to the bottom. Hold Shift to select or scroll locally when the child has
   enabled mouse reporting.
 
+Use `view.setOnLink(link -> ...)` for opt-in single-click [OSC 8 metadata](../terminal/README.md#shared-features). No URL is opened automatically.
+
 ## Kitty graphics
 
 Run `kitten icat --transfer-mode=stream docs/terminal.png` inside the demo.
 It sets PTY pixel dimensions on macOS and Linux, enables a 32 MiB image
-store and installs the ImageIO PNG decoder. JBang imports just the decoder
-source, not the JavaFX runtime.
+store and installs the ImageIO PNG decoder. The decoder lives in `ghostty-terminal` and needs no JavaFX runtime.
 
 For an embedded view, enable storage with `terminal.graphics().setStorageLimit(32L << 20)`
 before feeding output. PNG uploads also require a decoder. The renderer supports

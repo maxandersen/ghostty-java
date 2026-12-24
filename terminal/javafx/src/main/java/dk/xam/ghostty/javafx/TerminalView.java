@@ -1,5 +1,6 @@
 package dk.xam.ghostty.javafx;
 
+import dk.xam.ghostty.terminal.KittyPlacements;
 import dk.xam.ghostty.vt.CellStyle;
 import dk.xam.ghostty.vt.CellWidth;
 import dk.xam.ghostty.vt.Cursor;
@@ -423,13 +424,7 @@ public final class TerminalView extends Region implements AutoCloseable {
         if (generation == placementGeneration && (images == null ||
                 (images.getWidth() == w && images.getHeight() == h))) return;
         placementGeneration = generation;
-        var placements = new java.util.ArrayList<ImagePlacement>();
-        state.forEachImage(p -> {
-            if (!p.isKitty()) return;
-            if (p.kittyKind() == ImagePlacement.KittyPlacementKind.VIRTUAL
-                    || (p.layer() == ImagePlacement.ImageLayer.ABOVE_TEXT
-                    && p.kittyKind() == ImagePlacement.KittyPlacementKind.FIXED)) placements.add(p);
-        });
+        var placements = KittyPlacements.overlay(state);
         if (placements.isEmpty()) {
             if (images != null) grid.getChildren().remove(images);
             images = null;
@@ -445,7 +440,6 @@ public final class TerminalView extends Region implements AutoCloseable {
         images.setHeight(h);
         var g = images.getGraphicsContext2D();
         g.clearRect(0, 0, w, h);
-        placements.sort(java.util.Comparator.comparingInt(ImagePlacement::z));
         // Grid coverage rounds up to whole cells. Draw the actual pixel rectangle in view units.
         int cw = state.cellWidthPx(), ch = state.cellHeightPx();
         double sx = cw == 0 ? 1 : width / cw;

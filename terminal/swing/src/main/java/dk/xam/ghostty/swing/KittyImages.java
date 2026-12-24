@@ -1,5 +1,6 @@
 package dk.xam.ghostty.swing;
 
+import dk.xam.ghostty.terminal.KittyPlacements;
 import dk.xam.ghostty.vt.ImagePlacement;
 import dk.xam.ghostty.vt.KittyGraphics;
 import dk.xam.ghostty.vt.KittyImage;
@@ -9,25 +10,22 @@ import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
-import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
-import static dk.xam.ghostty.vt.ImagePlacement.ImageLayer.ABOVE_TEXT;
-import static dk.xam.ghostty.vt.ImagePlacement.KittyPlacementKind.FIXED;
 import static dk.xam.ghostty.vt.ImagePlacement.KittyPlacementKind.VIRTUAL;
 
 /** Overlay independent of text damage. Keep one raster per visible image, not per placeholder run. */
 final class KittyImages {
     private record Texture(long generation, BufferedImage image) {}
     private Map<Integer, Texture> textures = Map.of();
-    private final ArrayList<ImagePlacement> placements = new ArrayList<>();
+    private List<ImagePlacement> placements = List.of();
     private long generation;
 
     void clear() {
         generation = 0;
-        placements.clear();
+        placements = List.of();
         textures = Map.of();
     }
 
@@ -62,12 +60,7 @@ final class KittyImages {
     }
 
     private void refresh(RenderState state) {
-        placements.clear();
-        state.forEachImage(p -> {
-            if (p.isKitty() && (p.kittyKind() == VIRTUAL || (p.kittyKind() == FIXED && p.layer() == ABOVE_TEXT)))
-                placements.add(p);
-        });
-        placements.sort(Comparator.comparingInt(ImagePlacement::z));
+        placements = KittyPlacements.overlay(state);
         var visible = new HashMap<Integer, Texture>();
         for (var p : placements) {
             int id = p.imageId();

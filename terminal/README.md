@@ -2,10 +2,44 @@
 
 Choose the view that fits your application. Each uses the same [terminal core](../core/).
 
-- **[JavaFX](javafx/)** — add a `TerminalView` to a scene. [Embedding guide](../docs/javafx.md) · [Playback example](../examples/src/main/examples/Playback.java)
+- **[JavaFX](javafx/)** — add a `TerminalView` to a scene. [Embedding guide](../docs/javafx.md) · [Interactive shell](../examples/src/main/examples/FxTerminal.java) · [Playback example](../examples/src/main/examples/Playback.java)
 - **[Swing](swing/)** (experimental) — add a `TerminalView` to a Swing container, or paint into a `Graphics2D`. [Embedding guide](../docs/swing.md) · [Interactive shell](../examples/src/main/examples/SwingTerminal.java)
 - **[TamboUI](tamboui/)** (experimental) — use `TerminalElement` to run a command in a layout, or `TerminalWidget` with a session you manage. [Embedding guide](../docs/tamboui.md) · [Split-pane demo](../examples/src/main/examples/TamboTerminal.java)
 
 The views don't own the terminal you pass in. You can close a view and attach another to the same session. `TerminalElement` creates its own terminal and PTY, so closing the element stops its command.
 
 Follow the [local build instructions](../README.md#try-it) to run the demos. To build just one view and its dependencies, run e.g. `mvn -pl terminal/swing -am install` from the repository root after staging the native library.
+
+## Local sessions
+
+Add `dk.xam.ghostty:ghostty-pty` alongside a view and the native package. [PtySession](pty/src/main/java/dk/xam/ghostty/pty/PtySession.java) owns a terminal, a local process and the I/O workers. It sends terminal replies to the child automatically. For example, with Java 25:
+
+```java
+import dk.xam.ghostty.pty.PtySession;
+import java.util.Map;
+
+void main() throws Exception {
+    try (var session = new PtySession(80, 24)) {
+        session.start(Map.of("GREETING", "Hello"), "/bin/sh", "-c", "echo $GREETING");
+        session.completion().toCompletableFuture().join();
+        try (var screen = session.terminal().createRenderState()) {
+            screen.update();
+            System.out.println(screen.row(0).text());
+        }
+    }
+}
+```
+
+Omit the command for the default shell. Attach a view to `session.terminal()`, pass `session::send` as its input sink and use `session.onOutput(...)` to schedule a repaint. Input is queued, not written on the UI thread. Use `offer(bytes)` to handle a full queue instead of throwing. Use `resize(cols, rows)` for cell-based views or `resizePty(cols, rows, widthPx, heightPx)` if the view already resized the model.
+
+Close views before closing the session. Dispatch cleanup to the host thread, not an I/O callback. On macOS and Linux, enable [native access](../README.md#install) for `dk.xam.ghostty.pty` for PTY pixel sizes and `session.foregroundProcess()`. This returns the **local foreground process group leader**, if available. During SSH that might be `ssh`, not the remote program.
+
+## Shared features
+
+Each view brings in [ghostty-terminal](common/src/main/java/dk/xam/ghostty/terminal/). It doesn't require a local process or a UI toolkit.
+
+- **Shell integration:** `session.status()` exposes title (OSC 0/2), raw working directory (OSC 7), program status (OSC 7501), progress (OSC 9;4) and prompt events (OSC 133). `currentCommand()` and `lastExitCode()` can be null. The shell must send these reports. Nothing is inferred from screen text. Use `session.onStatusChanged(...)` for updates, or `TerminalStatus.observe(terminal, listener)` before feeding your own stream. The latter installs five effect handlers. Both run on the writing thread; schedule UI work and don't mutate the terminal there.
+- **Search:** `var search = terminal.search(); long count = search.find("error");` scans the active screen and scrollback, ignoring ASCII case. `search.next()` selects toward older matches and `previous()` toward newer ones. Both wrap and return a zero-based index or -1. Refresh the view after navigation. Repeat `find` after output changes. Scanning holds the terminal lock, so avoid large searches on the UI thread.
+- **Themes:** `TerminalTheme.load(path).applyTo(terminal)` reads Ghostty-style `foreground`, `background`, `cursor-color` and `palette = 1=#cc3333` entries. Other settings are ignored. Apply before output: partial themes fill missing colors from current render colors, including OSC overrides. Fonts and metrics stay with the view.
+- **OSC 8:** Swing's `setOnLink`, JavaFX's `links().setOnLink` and TamboUI's `TerminalWidget.onTerminalLink` pass the raw target, visible label, clicked cell, modifiers, inclusive bounds and truncation flag. Both label and target are untrusted. Your application decides what to do. Nothing opens automatically.
+- **Kitty graphics:** install `dk.xam.ghostty.terminal.KittyPng.install()` once at startup for PNG (requires `java.desktop`). Set `terminal.graphics().setStorageLimit(32L << 20)` before output. The views share placement ordering for virtual and above-text fixed images. Each handles its own rendering, clipping and caching.

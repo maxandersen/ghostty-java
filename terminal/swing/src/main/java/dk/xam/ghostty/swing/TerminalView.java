@@ -1,5 +1,6 @@
 package dk.xam.ghostty.swing;
 
+import dk.xam.ghostty.terminal.TerminalLink;
 import dk.xam.ghostty.vt.Cursor;
 import dk.xam.ghostty.vt.GhosttyTerminal;
 import dk.xam.ghostty.vt.PtyWriter;
@@ -26,6 +27,7 @@ import java.awt.event.HierarchyEvent;
 import java.awt.event.KeyEvent;
 import java.io.IOException;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
@@ -44,7 +46,8 @@ public final class TerminalView extends JComponent implements AutoCloseable {
     private int columns, rows;
     private char highSurrogate;
     private Cursor lastCursor;
-    private boolean blinkOff;
+    private boolean blinkOff, painted;
+    private Consumer<TerminalLink> onLink;
     private final Timer blink = new Timer(500, e -> {
         blinkOff = !blinkOff;
         repaint();
@@ -98,6 +101,7 @@ public final class TerminalView extends JComponent implements AutoCloseable {
         terminal.resize(cols, lines, renderer.width, renderer.height);
         columns = cols;
         rows = lines;
+        painted = false;
         mouse.resize(columns, rows);
         resize.accept(columns, rows);
         repaint();
@@ -108,6 +112,7 @@ public final class TerminalView extends JComponent implements AutoCloseable {
         g.fillRect(0, 0, getWidth(), getHeight());
         if (state.isClosed()) return;
         renderer.paint((Graphics2D) g, blinkOff ? lastCursor : null);
+        painted = true;
         var cursor = state.cursor();
         if (!isShowing() || !isFocusOwner() || !cursor.visible() || !cursor.inViewport() || !cursor.blinking()) {
             stopBlink();
@@ -116,6 +121,19 @@ public final class TerminalView extends JComponent implements AutoCloseable {
             blinkOff = false;
             blink.restart();
         }
+    }
+
+    /** Receive untrusted OSC 8 metadata on a local single left click. Null disables activation. */
+    public void setOnLink(Consumer<TerminalLink> action) {
+        onLink = action;
+    }
+
+    TerminalLink linkAt(int column, int row, int modifiers) {
+        return painted && onLink != null ? TerminalLink.at(state, column, row, modifiers) : null;
+    }
+
+    void activate(TerminalLink link) {
+        if (link.equals(linkAt(link.column(), link.row(), link.modifiers()))) onLink.accept(link);
     }
 
     private void stopBlink() {
@@ -256,6 +274,7 @@ public final class TerminalView extends JComponent implements AutoCloseable {
     /** Releases only this view's resources, never the caller's terminal. */
     @Override public void close() {
         stopBlink();
+        onLink = null;
         mouse.close();
         renderer.invalidate();
         state.close();

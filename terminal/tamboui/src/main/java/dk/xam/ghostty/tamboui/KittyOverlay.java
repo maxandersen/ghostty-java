@@ -2,15 +2,13 @@ package dk.xam.ghostty.tamboui;
 
 import dev.tamboui.layout.Rect;
 import dev.tamboui.terminal.Backend;
-import dk.xam.ghostty.vt.ImagePlacement;
+import dk.xam.ghostty.terminal.KittyPlacements;
 import dk.xam.ghostty.vt.KittyGraphics;
 import dk.xam.ghostty.vt.RenderState;
 
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
@@ -53,15 +51,7 @@ public final class KittyOverlay implements AutoCloseable {
     void present(RenderState state, Rect area, Rect visible) throws IOException {
         long next = state.imagePlacementsGeneration();
         if (generation == next && area.equals(origin) && visible.equals(clip)) return;
-        var placements = new ArrayList<ImagePlacement>();
-        state.forEachImage(p -> {
-            if (!p.isKitty()) return;
-            if (p.kittyKind() == ImagePlacement.KittyPlacementKind.VIRTUAL ||
-                    (p.kittyKind() == ImagePlacement.KittyPlacementKind.FIXED && p.layer() == ImagePlacement.ImageLayer.ABOVE_TEXT)) {
-                placements.add(p);
-            }
-        });
-        placements.sort(Comparator.comparingInt(ImagePlacement::z));
+        var placements = KittyPlacements.overlay(state);
         var used = new HashMap<Upload, Integer>();
         if (!placements.isEmpty()) out.write("\0337"); // preserve the host cursor
         try {

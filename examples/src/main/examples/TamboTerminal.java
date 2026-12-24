@@ -1,18 +1,14 @@
 //JAVA 25+
-//SOURCES ../../../../terminal/javafx/src/main/java/dk/xam/ghostty/javafx/KittyPng.java
+//DEPS dk.xam.ghostty:ghostty-pty:0.1.0-SNAPSHOT
 //DEPS dk.xam.ghostty:ghostty-tamboui:0.1.0-SNAPSHOT
 //DEPS dk.xam.ghostty:ghostty-vt-natives:0.1.0-SNAPSHOT
 //DEPS dev.tamboui:tamboui-toolkit:0.7.0
 //DEPS dev.tamboui:tamboui-jline3-backend:0.7.0
-//DEPS org.jetbrains.pty4j:pty4j:0.13.12
 //DEPS org.slf4j:slf4j-nop:2.0.13
 //RUNTIME_OPTIONS --enable-native-access=ALL-UNNAMED
 
 package examples;
 
-import com.pty4j.PtyProcess;
-import com.pty4j.PtyProcessBuilder;
-import com.pty4j.WinSize;
 import dev.tamboui.buffer.Buffer;
 import dev.tamboui.layout.Margin;
 import dev.tamboui.layout.Rect;
@@ -26,25 +22,18 @@ import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.tui.event.MouseEvent;
 import dev.tamboui.tui.event.PasteEvent;
 import dev.tamboui.tui.event.ResizeEvent;
-import dk.xam.ghostty.javafx.KittyPng;
+import dk.xam.ghostty.pty.PtySession;
+import dk.xam.ghostty.terminal.KittyPng;
 import dk.xam.ghostty.tamboui.KittyOverlay;
 import dk.xam.ghostty.tamboui.TerminalWidget;
 import dk.xam.ghostty.vt.GhosttyTerminal;
 import dk.xam.ghostty.vt.TerminalMode;
 
 import java.io.IOException;
-import java.lang.foreign.Arena;
-import java.lang.foreign.FunctionDescriptor;
-import java.lang.foreign.Linker;
-import java.lang.foreign.ValueLayout;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.concurrent.ArrayBlockingQueue;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
+import java.util.Map;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static dev.tamboui.toolkit.Toolkit.panel;
@@ -249,103 +238,42 @@ public class TamboTerminal {
                 second ? area.height() - cut : cut);
     }
 
-    private static final int CELL_WIDTH = 8, CELL_HEIGHT = 16;
-
-    // Pty4J drops ws_xpixel/ws_ypixel. icat reads them from the PTY, not via a VT query.
-    private static boolean setPixelSize(PtyProcess process, int cols, int rows) {
-        if (!(process instanceof com.pty4j.unix.UnixPtyProcess unix)) return false;
-        long request = switch (System.getProperty("os.name")) {
-            case "Mac OS X" -> 0x80087467L;
-            case "Linux" -> 0x5414L;
-            default -> 0;
-        };
-        if (request == 0) return false;
-        try (var arena = Arena.ofConfined()) {
-            var linker = Linker.nativeLinker();
-            var ioctl = linker.downcallHandle(linker.defaultLookup().findOrThrow("ioctl"),
-                    FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT,
-                            ValueLayout.JAVA_LONG, ValueLayout.ADDRESS), Linker.Option.firstVariadicArg(2));
-            var size = arena.allocateFrom(ValueLayout.JAVA_SHORT, (short) rows, (short) cols,
-                    (short) Math.min(65535, cols * CELL_WIDTH), (short) Math.min(65535, rows * CELL_HEIGHT));
-            return (int) ioctl.invokeExact(unix.getPty().getMasterFD(), request, size) == 0;
-        } catch (Throwable failure) {
-            if (failure instanceof Error error) throw error;
-            return false;
-        }
-    }
-
     private final class Pane implements Layout, AutoCloseable {
         final int id = nextId++;
         final GhosttyTerminal terminal;
         final TerminalWidget view;
         final KittyOverlay images = kitty == null ? null : new KittyOverlay(kitty);
-        final PtyProcess pty;
-        final ArrayBlockingQueue<byte[]> input = new ArrayBlockingQueue<>(1024);
-        final ExecutorService workers = Executors.newVirtualThreadPerTaskExecutor();
-        final Future<?> reader, writer;
+        final PtySession session;
         Rect bounds;
 
         Pane(Rect bounds, String[] command) throws IOException {
             this.bounds = bounds;
             int cols = Math.max(1, bounds.width() - 2), rows = Math.max(1, bounds.height() - 2);
-            var env = new HashMap<>(System.getenv());
-            env.put("TERM", "xterm-256color");
-            env.remove("COLUMNS");
-            env.remove("LINES");
-            if (command.length == 0) {
-                String shell = env.get("SHELL");
-                if (shell == null || shell.isBlank()) shell = env.getOrDefault("ComSpec", "/bin/sh");
-                command = new String[]{shell};
-            }
-            terminal = GhosttyTerminal.create(cols, rows);
+            session = new PtySession(cols, rows);
+            terminal = session.terminal();
             try {
-                if (images != null) {
-                    // The PTY reports cells, not pixels. Use an 8×16 logical cell for image sizing.
-                    terminal.resize(cols, rows, CELL_WIDTH, CELL_HEIGHT);
-                    terminal.graphics().setStorageLimit(32L << 20);
-                }
+                if (images != null) terminal.graphics().setStorageLimit(32L << 20);
                 view = new TerminalWidget(terminal);
-                terminal.effects().onWritePty(input::add);
-                pty = new PtyProcessBuilder(command).setEnvironment(env).setRedirectErrorStream(true)
-                        .setInitialColumns(cols).setInitialRows(rows).start();
-                if (images != null) setPixelSize(pty, cols, rows);
+                session.onOutput(() -> repaint.set(true));
+                session.start(Map.of(), command);
             } catch (IOException | RuntimeException e) {
-                terminal.close();
-                workers.close();
+                session.close();
                 throw e;
             }
-            reader = workers.submit(() -> {
-                var in = pty.getInputStream();
-                byte[] chunk = new byte[8192];
-                int n;
-                while ((n = in.read(chunk)) != -1) {
-                    terminal.write(chunk, 0, n);
-                    repaint.set(true);
-                }
-                return null;
-            });
-            writer = workers.submit(() -> {
-                var out = pty.getOutputStream();
-                while (true) {
-                    out.write(input.take());
-                    out.flush();
-                }
-            });
         }
 
-        boolean finished() throws InterruptedException {
-            if (!reader.isDone() && !writer.isDone()) return false;
+        boolean finished() {
             try {
-                (reader.isDone() ? reader : writer).get();
-            } catch (ExecutionException e) {
+                return session.isFinished();
+            } catch (CompletionException e) {
                 notice = "Pane " + id + " failed: " + e.getCause().getClass().getSimpleName();
+                return true;
             }
-            return true;
         }
 
         void send(byte[] bytes) {
             // A stalled child must not abort the other sessions or block the UI.
-            if (!input.offer(bytes)) notice = "Pane " + id + " busy: input rejected";
+            if (!session.offer(bytes)) notice = "Pane " + id + " busy: input rejected";
         }
 
         void focus(boolean gained) {
@@ -361,10 +289,7 @@ public class TamboTerminal {
             var area = bounds.inner(Margin.uniform(1));
             if (area.isEmpty()) return;
             if (area.width() != terminal.columns() || area.height() != terminal.rows()) {
-                terminal.resize(area.width(), area.height());
-                if (pty.isAlive() && (images == null || !setPixelSize(pty, area.width(), area.height()))) {
-                    pty.setWinSize(new WinSize(area.width(), area.height()));
-                }
+                session.resize(area.width(), area.height());
             }
             String title = " " + id + " ";
             if (this == active) {
@@ -379,9 +304,8 @@ public class TamboTerminal {
         }
 
         @Override public void close() {
-            writer.cancel(true);
-            try (terminal; view; images; workers; var in = pty.getInputStream(); var out = pty.getOutputStream()) {
-                if (pty.isAlive()) pty.destroyForcibly();
+            try (session; view; images) {
+                // Close overlays and the view before the session they reference.
             } catch (IOException e) {
                 notice = "Failed to close pane " + id;
             }

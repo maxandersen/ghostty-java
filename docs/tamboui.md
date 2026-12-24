@@ -2,9 +2,9 @@
 
 `ghostty-tamboui` embeds a live `GhosttyTerminal` inside a [TamboUI](https://github.com/tamboui/tamboui) layout.
 The widget renders the screen and translates TamboUI events into bytes for a local
-PTY or remote connection. It depends on `ghostty-vt` and `tamboui-tui` 0.7.0.
+PTY or remote connection. It depends on `ghostty-terminal` and `tamboui-tui` 0.7.0.
 For a local command, add `dev.tamboui:tamboui-toolkit:0.7.0` and
-`org.jetbrains.pty4j:pty4j:0.13.12`. [TerminalElement](../terminal/tamboui/README.md)
+`dk.xam.ghostty:ghostty-pty:0.1.0-SNAPSHOT`. [TerminalElement](../terminal/tamboui/README.md)
 fits directly into a Toolkit layout. Keep it across frames and close it when
 removed. The element owns the PTY and handles input and resizing. Your app
 owns the runner and decides what happens when the command exits.
@@ -76,7 +76,7 @@ kitten icat --transfer-mode=stream docs/terminal.png
 
 Use direct transfers, not file paths or shared memory. Each child has its own
 32 MiB libghostty image store. The demo installs the same bounded ImageIO PNG
-decoder as the JavaFX view (`//SOURCES` loads just the decoder, not JavaFX).
+decoder from `ghostty-terminal` as the other views, without loading JavaFX.
 The child sees an 8×16 logical cell. On macOS and Linux the demo also sets
 the PTY's pixel dimensions for tools like `icat`.
 

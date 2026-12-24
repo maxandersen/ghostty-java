@@ -16,7 +16,7 @@ Type `exit` to return to your original shell.
 //DEPS dk.xam.ghostty:ghostty-vt-natives:0.1.0-SNAPSHOT
 //DEPS dev.tamboui:tamboui-toolkit:0.7.0
 //DEPS dev.tamboui:tamboui-jline3-backend:0.7.0
-//DEPS org.jetbrains.pty4j:pty4j:0.13.12
+//DEPS dk.xam.ghostty:ghostty-pty:0.1.0-SNAPSHOT
 //DEPS org.slf4j:slf4j-nop:2.0.13
 //RUNTIME_OPTIONS --enable-native-access=ALL-UNNAMED
 
@@ -67,5 +67,7 @@ at the size of its first layout, follows resizes and handles focused input.
 Keep the runner's default ticks enabled so background output appears.
 Closing the element stops the child. Omit `.onExit(app::quit)` to leave the
 final screen visible while the rest of your app keeps running.
+
+Use `.theme(TerminalTheme.load(path))` to set colors and `.onStatusChanged(status -> title = status.title())` to follow shell reports on the UI thread. See [shared features](../README.md#shared-features).
 
 Use [TerminalWidget](../../docs/tamboui.md) for a session you manage yourself.

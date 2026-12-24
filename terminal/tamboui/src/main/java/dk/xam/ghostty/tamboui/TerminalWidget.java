@@ -8,6 +8,7 @@ import dev.tamboui.style.Style;
 import dev.tamboui.terminal.Frame;
 import dev.tamboui.tui.event.Event;
 import dev.tamboui.tui.event.KeyEvent;
+import dev.tamboui.tui.event.KeyModifiers;
 import dev.tamboui.tui.event.MouseEvent;
 import dev.tamboui.tui.event.MouseEventKind;
 import dev.tamboui.tui.event.PasteEvent;
@@ -19,9 +20,11 @@ import dk.xam.ghostty.vt.Cursor;
 import dk.xam.ghostty.vt.GhosttyTerminal;
 import dk.xam.ghostty.vt.RenderColors;
 import dk.xam.ghostty.vt.RenderState;
+import dk.xam.ghostty.vt.TerminalInput;
 import dk.xam.ghostty.vt.Underline;
 
 import java.io.IOException;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 
@@ -36,7 +39,7 @@ public final class TerminalWidget implements Widget, AutoCloseable {
     private Cursor cursor;
     private Rect area = Rect.ZERO;
     private Rect clip = Rect.ZERO;
-    private Consumer<TerminalLink> onLink;
+    private BiConsumer<dk.xam.ghostty.terminal.TerminalLink, KeyModifiers> onLink;
 
     /** Attaches a view without taking ownership of the terminal. */
     public TerminalWidget(GhosttyTerminal terminal) {
@@ -57,16 +60,26 @@ public final class TerminalWidget implements Widget, AutoCloseable {
 
     /** Underline OSC 8 links and deliver their untrusted targets on left press. Null disables link handling. */
     public TerminalWidget onLink(Consumer<TerminalLink> action) {
-        onLink = action;
+        onLink = action == null ? null : (link, mods) -> action.accept(new TerminalLink(link, mods));
+        return this;
+    }
+
+    /** As onLink, using shared viewport bounds and TerminalInput modifier masks instead. */
+    public TerminalWidget onTerminalLink(Consumer<dk.xam.ghostty.terminal.TerminalLink> action) {
+        onLink = action == null ? null : (link, _) -> action.accept(link);
         return this;
     }
 
     boolean handleLink(MouseEvent mouse) {
         if (onLink == null || cursor == null || mouse.kind() != MouseEventKind.PRESS || !mouse.isLeftButton()
                 || !clip.contains(mouse.x(), mouse.y())) return false;
-        var link = TerminalLink.at(state, area, clip, mouse.x() - area.x(), mouse.y() - area.y(), mouse.modifiers());
+        var m = mouse.modifiers();
+        int mods = (m.shift() ? TerminalInput.SHIFT : 0) | (m.ctrl() ? TerminalInput.CTRL : 0)
+                | (m.alt() || m.meta() ? TerminalInput.ALT : 0) | (m.superKey() ? TerminalInput.SUPER : 0);
+        var link = dk.xam.ghostty.terminal.TerminalLink.at(state, mouse.x() - area.x(), mouse.y() - area.y(),
+                mods, (x, y) -> clip.contains(area.x() + x, area.y() + y));
         if (link == null) return false;
-        onLink.accept(link);
+        onLink.accept(link, m);
         return true;
     }
 

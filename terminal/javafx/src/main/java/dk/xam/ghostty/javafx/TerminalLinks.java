@@ -1,5 +1,6 @@
 package dk.xam.ghostty.javafx;
 
+import dk.xam.ghostty.terminal.TerminalLink;
 import dk.xam.ghostty.vt.CellWidth;
 import dk.xam.ghostty.vt.RenderState;
 import javafx.scene.shape.LineTo;
@@ -26,6 +27,7 @@ public final class TerminalLinks {
     private Path underline;
     private Hit hovered;
     private Consumer<String> hyperlink;
+    private Consumer<TerminalLink> onLink;
     private long frame;
     private int start, end;
     private Hit[] hits;
@@ -74,8 +76,10 @@ public final class TerminalLinks {
         private final int first, last, columns;
         private final String target;
         private final Runnable action;
+        private final TerminalLink link;
 
-        private Hit(int first, int last, String target, Runnable action) {
+        private Hit(int first, int last, String target, Runnable action, TerminalLink link) {
+            this.link = link;
             this.first = first;
             this.last = last;
             this.columns = state.columns();
@@ -91,11 +95,17 @@ public final class TerminalLinks {
 
         /** Invoke the registered host action, never a system opener. */
         public boolean activate() {
+            return activate(0);
+        }
+
+        /** Supply TerminalInput modifier masks from the host's activation gesture. */
+        public boolean activate(int modifiers) {
             if (captured != frame || state.isClosed()) return false;
             if (action != null) action.run();
             else {
                 if (!target.equals(state.hyperlinkAt(startColumn(), startRow()).orElse(null))) return false;
-                hyperlink.accept(target);
+                if (onLink != null) onLink.accept(link.withModifiers(modifiers));
+                else hyperlink.accept(target);
             }
             return true;
         }
@@ -103,7 +113,15 @@ public final class TerminalLinks {
 
     /** Explicit OSC 8 labels are never interpreted as inferred links, even without a handler. */
     public void setOnHyperlink(Consumer<String> action) {
+        onLink = null;
         hyperlink = action;
+        invalidate();
+    }
+
+    /** Replaces the target-only handler with an OSC 8 metadata callback. Null disables activation. */
+    public void setOnLink(Consumer<TerminalLink> action) {
+        hyperlink = null;
+        onLink = action;
         invalidate();
     }
 
@@ -130,35 +148,40 @@ public final class TerminalLinks {
     void close() {
         clearMatchers();
         hyperlink = null;
+        onLink = null;
     }
 
     /** Returns null on misses. Cache one visible soft-wrapped line, including misses. */
     public Hit at(int column, int row) {
-        if (state.isClosed() || (rules.isEmpty() && hyperlink == null)) return null;
+        if (state.isClosed() || (rules.isEmpty() && hyperlink == null && onLink == null)) return null;
         int cols = state.columns();
         if (column < 0 || column >= cols || row < 0 || row >= state.rows()) return null;
         int pos = row * cols + column;
         if (hits == null || pos < start || pos >= end) {
-            if (!scan(row, cols)) return null;
+            if (!scan(row, cols)) return explicitHit(column, row, cols);
         }
         int index = pos - start;
         if (!explicit[index] && line != null) infer();
-        if (explicit[index] && hits[index] == null && hyperlink != null) {
-            String uri = uriAt(index, cols);
-            if (uri == null) return null;
-            // Adjacent labels can point to different URIs. Bound native lookups for long labels.
-            int radius = Math.min(128, 32768 / uri.length());
-            int lo = index, hi = index;
-            while (lo > 0 && index - lo < radius && explicit[lo-1] && uri.equals(uriAt(lo-1, cols))) lo--;
-            while (hi+1 < hits.length && hi - index < radius && explicit[hi+1] && uri.equals(uriAt(hi+1, cols))) hi++;
-            var hit = new Hit(start + lo, start + hi, uri, null);
-            java.util.Arrays.fill(hits, lo, hi+1, hit);
+        if (explicit[index] && hits[index] == null) {
+            var hit = explicitHit(column, row, cols);
+            if (hit == null) return null;
+            // A metadata callback needs the exact cell, not the first hovered cell in this span.
+            if (onLink != null) hits[index] = hit;
+            else {
+                for (int i = Math.max(0, hit.first - start); i <= hit.last - start && i < hits.length; i++) {
+                    if (explicit[i]) hits[i] = hit;
+                }
+            }
         }
         return hits[index];
     }
 
-    private String uriAt(int index, int cols) {
-        return state.hyperlinkAt((start + index) % cols, (start + index) / cols).orElse(null);
+    private Hit explicitHit(int column, int row, int cols) {
+        if (hyperlink == null && onLink == null) return null;
+        var link = TerminalLink.at(state, column, row, 0);
+        if (link == null) return null;
+        return new Hit(link.startRow() * cols + link.startColumn(), link.endRow() * cols + link.endColumn(),
+                link.target(), null, link);
     }
 
     // Reject oversized wrapped runs rather than opening a truncated URL or path.
@@ -218,7 +241,7 @@ public final class TerminalLinks {
                 }
                 if (!free || from == i || offsets[from] != matcher.start() || offsets[i] != matcher.end()) continue;
                 var match = matcher.toMatchResult();
-                var hit = new Hit(start + from, start + i - 1, match.group(), () -> rule.action.accept(match));
+                var hit = new Hit(start + from, start + i - 1, match.group(), () -> rule.action.accept(match), null);
                 java.util.Arrays.fill(hits, from, i, hit);
             }
         }
