@@ -92,7 +92,7 @@ mvn dependency:tree (ghostty-vt, ghostty-vt-ffm) → compile deps: only ghostty-
 
 ### Performance observation (not an SLA)
 
-`examples/render-damage`, Apple M4, macOS, OpenJDK 25.0.2, 120×40 terminal:
+`examples/src/main/examples/RenderDamageDemo.java`, Apple M4, macOS, OpenJDK 25.0.2, 120×40 terminal:
 
 | Measurement | Result |
 |---|---|

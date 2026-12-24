@@ -1,3 +1,8 @@
+//JAVA 25+
+//DEPS dk.xam.ghostty:ghostty-vt:0.1.0-SNAPSHOT
+//DEPS dk.xam.ghostty:ghostty-vt-natives:0.1.0-SNAPSHOT
+//RUNTIME_OPTIONS --enable-native-access=ALL-UNNAMED
+
 package examples;
 
 import dk.xam.ghostty.vt.CellStyle;
@@ -23,7 +28,7 @@ import java.util.Random;
  * </pre>
  */
 public class AnsiStream {
-    /** Shared with examples.RawFfm so both layers can be compared. */
+    /** Shared with RawFfm so both layers can be compared. */
     static final String SAMPLE = "Hello, World!\r\n"
             + "\u001b[1;32mGreen Text\u001b[0m\r\n"
             + "\u001b[1;1HTop-left corner\r\n"

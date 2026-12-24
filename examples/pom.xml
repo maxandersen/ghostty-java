@@ -10,40 +10,38 @@
   </parent>
 
   <artifactId>ghostty-vt-examples</artifactId>
-  <packaging>pom</packaging>
   <name>ghostty-vt examples</name>
-  <description>Runnable examples. Not published. Run one with:
-    mvn -q -pl examples/ansi-stream -am install exec:exec -DskipTests  (see README)</description>
-
-  <modules>
-    <module>smoke</module>
-    <module>ansi-stream</module>
-    <module>raw-ffm</module>
-    <module>render-damage</module>
-    <module>kitty-images</module>
-    <module>javafx-playback</module>
-  </modules>
 
   <properties>
     <maven.deploy.skip>true</maven.deploy.skip>
-    <example.mainClass>MUST_BE_SET</example.mainClass>
+    <example.mainClass>Smoke</example.mainClass>
     <example.args></example.args>
   </properties>
 
+  <dependencies>
+    <dependency>
+      <groupId>${project.groupId}</groupId>
+      <artifactId>ghostty-javafx</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>${project.groupId}</groupId>
+      <artifactId>ghostty-vt-natives</artifactId>
+      <scope>runtime</scope>
+    </dependency>
+  </dependencies>
 
   <build>
-    <pluginManagement>
-      <plugins>
-        <plugin>
-          <groupId>org.codehaus.mojo</groupId>
-          <artifactId>exec-maven-plugin</artifactId>
-          <configuration>
-            <!-- Plain class path on purpose: shows the ALL-UNNAMED flag consumers need. -->
-            <executable>java</executable>
-            <commandlineArgs>--enable-native-access=ALL-UNNAMED -cp %classpath ${example.mainClass} ${example.args}</commandlineArgs>
-          </configuration>
-        </plugin>
-      </plugins>
-    </pluginManagement>
+    <sourceDirectory>src/main</sourceDirectory>
+    <plugins>
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>exec-maven-plugin</artifactId>
+        <configuration>
+          <executable>java</executable>
+          <commandlineArgs>--enable-native-access=ALL-UNNAMED -cp %classpath examples.${example.mainClass} ${example.args}</commandlineArgs>
+        </configuration>
+      </plugin>
+    </plugins>
   </build>
 </project>

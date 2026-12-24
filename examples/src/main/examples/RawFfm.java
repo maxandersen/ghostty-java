@@ -1,3 +1,8 @@
+//JAVA 25+
+//DEPS dk.xam.ghostty:ghostty-vt-ffm:0.1.0-SNAPSHOT
+//DEPS dk.xam.ghostty:ghostty-vt-natives:0.1.0-SNAPSHOT
+//RUNTIME_OPTIONS --enable-native-access=ALL-UNNAMED
+
 package examples;
 
 import dk.xam.ghostty.vt.ffm.GhosttyLibrary;
@@ -12,7 +17,7 @@ import static dk.xam.ghostty.vt.ffm.generated.GhosttyVt.*;
 import static java.lang.foreign.ValueLayout.*;
 
 /**
- * The same output as examples.AnsiStream's plain-text section, using only the generated
+ * The same output as AnsiStream's plain-text section, using only the generated
  * jextract bindings (no facade). Mirrors upstream example/c-vt-stream/src/main.c.
  */
 public class RawFfm {

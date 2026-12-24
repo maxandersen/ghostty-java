@@ -66,7 +66,7 @@ TARGET_CLASSIFIER=windows-aarch64 scripts/build-native.sh  # Arm64 JDK
 
 Copy each staged `native-build/<classifier>/` directory (DLL, checksum and provenance)
 to the same location in a Windows checkout. With JDK 25, run `mvn verify` on x64.
-On a native ARM64 JDK, use PowerShell to run `mvn -pl '!ghostty-javafx,!examples/javafx-playback' verify`
+On a native ARM64 JDK, use PowerShell to run `mvn -pl '!ghostty-javafx,!examples' verify`
 because JavaFX 27 has no Windows ARM64 graphics artifact.
 The natives module packages the combined jar and a classifier jar for each staged DLL.
 
