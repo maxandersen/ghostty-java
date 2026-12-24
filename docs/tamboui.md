@@ -9,6 +9,32 @@ fits directly into a Toolkit layout. Keep it across frames and close it when
 removed. The element owns the PTY and handles input and resizing. Your app
 owns the runner and decides what happens when the command exits.
 
+## Playground and Inspector
+
+From the repository root, `cd examples/src/main/examples`. Run the same [Playground](../examples/src/main/examples/Playground.java) directly in your terminal or inside any of the views:
+
+```sh
+jbang Playground.java
+# The hosts below need the local snapshots from mvn install.
+jbang FxTerminal.java jbang Playground.java
+jbang SwingTerminal.java jbang Playground.java
+jbang TamboTerminal.java jbang Playground.java
+jbang Inspector.java --kitty jbang Playground.java
+```
+
+Playground only needs Java 25+ and JBang. Try **1** for animated Braille waves, **2** for the indexed palette, **3** for a generated Kitty image. Arrow keys, Tab, wheel and clicks also switch tabs. **Space** pauses animation, **p** toggles OSC 9;4 progress, **q** quits. If your terminal doesn't support Kitty graphics, omit `--kitty` and expect a blank image area.
+
+[Inspector](../examples/src/main/examples/Inspector.java) runs a command or your default shell. Give it about 117 columns and 30 rows for the full display. It hides the sidebar on narrow terminals. Try these inside its shell:
+
+```sh
+cd /tmp
+false
+printf '\\033]8;;demo:hello\\007\\033[1;32mClick me\\033[0m\\033]8;;\\007\\n'
+vim
+```
+
+Watch the directory and exit status change (requires [shell reports](../terminal/README.md#shell-integration)). Vim switches to the alternate screen. Click a cell to sample the live grid, or Shift+click if the child tracks the mouse and the outer terminal passes it through. The inspector shows the raw OSC 8 target without opening it. Typing returns to the event log and goes to the child. Unsafe pastes are declined. **Ctrl+]** closes the session.
+
 ## Try a shell
 
 After a [local build](../README.md#try-it), run the [example](../examples/src/main/examples/TamboTerminal.java) in a terminal:

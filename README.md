@@ -94,6 +94,21 @@ flowchart TD
 | [TamboUI 0.7](#tamboui-terminal-widget) | `TerminalElement` runs a local command. `TerminalWidget` displays a session you manage. | Experimental in `ghostty-tamboui` |
 | [Swing](docs/swing.md) | Java2D renderer, Swing component and interactive PTY demo | POC in `ghostty-swing` |
 
+### Playground and Inspector
+
+![Playground running inside Inspector, with animated Braille waves, terminal modes and live progress reports](docs/inspector.png)
+
+[Playground](examples/src/main/examples/Playground.java) is a TamboUI app. [Inspector](examples/src/main/examples/Inspector.java) is a terminal that shows what the app sends. Run them together after the [local build](#try-it):
+
+```sh
+cd examples/src/main/examples
+jbang Inspector.java jbang Playground.java
+```
+
+Press **p** to watch the app's progress reports drive the inspector's meter. Use **1–3** to switch tabs and **q** to quit. For the image tab on a Kitty graphics terminal, use `jbang Inspector.java --kitty jbang Playground.java`.
+
+Run `jbang Inspector.java` alone to inspect your shell. Try `cd /tmp`, `false` and `vim`, or click a cell to see its colors and link target. [More demo commands](docs/tamboui.md#playground-and-inspector).
+
 ### JavaFX output view
 
 ![JavaFX playback showing ANSI colors, Unicode and text styles](docs/terminal.png)
