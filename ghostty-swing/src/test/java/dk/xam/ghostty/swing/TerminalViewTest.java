@@ -42,6 +42,32 @@ class TerminalViewTest {
         });
     }
 
+    @Test void blinkHidesOnlyAnUnmovedBlinkingCursor() {
+        var image = new BufferedImage(100, 40, BufferedImage.TYPE_INT_RGB);
+        var g = image.createGraphics();
+        try (var terminal = GhosttyTerminal.create(4, 1); var state = terminal.createRenderState()) {
+            terminal.setDefaultColors(0xffffff, 0x101010);
+            var renderer = new TerminalRenderer(state, g.getFontMetrics());
+            terminal.write("\033[1 q"); // blinking block
+            renderer.paint(g);
+            assertTrue(state.cursor().blinking());
+            assertEquals(0xffffffff, image.getRGB(0, 0));
+            var hidden = state.cursor();
+            renderer.paint(g, hidden);
+            assertEquals(0xff101010, image.getRGB(0, 0));
+            terminal.write("\033[C");
+            renderer.paint(g, hidden);
+            assertEquals(0xffffffff, image.getRGB(renderer.width, 0));
+            terminal.write("\033[2 q"); // steady block
+            renderer.paint(g);
+            assertFalse(state.cursor().blinking());
+            renderer.paint(g, state.cursor());
+            assertEquals(0xffffffff, image.getRGB(renderer.width, 0));
+        } finally {
+            g.dispose();
+        }
+    }
+
     @Test void resizesAndEncodesKeysUsingTerminalModes() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             var bytes = new ByteArrayOutputStream();

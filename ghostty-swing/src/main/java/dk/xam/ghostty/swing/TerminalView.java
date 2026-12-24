@@ -1,5 +1,6 @@
 package dk.xam.ghostty.swing;
 
+import dk.xam.ghostty.vt.Cursor;
 import dk.xam.ghostty.vt.GhosttyTerminal;
 import dk.xam.ghostty.vt.PtyWriter;
 import dk.xam.ghostty.vt.RenderState;
@@ -7,11 +8,14 @@ import dk.xam.ghostty.vt.TerminalInput;
 import dk.xam.ghostty.vt.TerminalInput.Key;
 
 import javax.swing.JComponent;
+import javax.swing.Timer;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.event.FocusAdapter;
+import java.awt.event.FocusEvent;
 import java.awt.event.HierarchyEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
@@ -29,6 +33,12 @@ public final class TerminalView extends JComponent implements AutoCloseable {
     private final BiConsumer<Integer, Integer> resize;
     private int columns, rows;
     private char highSurrogate;
+    private Cursor lastCursor;
+    private boolean blinkOff;
+    private final Timer blink = new Timer(500, e -> {
+        blinkOff = !blinkOff;
+        repaint();
+    });
 
     /** Callbacks receive encoded keyboard bytes and new PTY columns/rows on the EDT. */
     public TerminalView(GhosttyTerminal terminal, PtyWriter send, BiConsumer<Integer, Integer> resize) {
@@ -46,8 +56,15 @@ public final class TerminalView extends JComponent implements AutoCloseable {
         addMouseListener(new MouseAdapter() {
             @Override public void mousePressed(MouseEvent e) { requestFocusInWindow(); }
         });
+        addFocusListener(new FocusAdapter() {
+            @Override public void focusGained(FocusEvent e) { repaint(); }
+            @Override public void focusLost(FocusEvent e) { stopBlink(); repaint(); }
+        });
         addHierarchyListener(e -> {
-            if ((e.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0 && !isShowing()) renderer.invalidate();
+            if ((e.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0 && !isShowing()) {
+                stopBlink();
+                renderer.invalidate();
+            }
         });
     }
 
@@ -66,7 +83,22 @@ public final class TerminalView extends JComponent implements AutoCloseable {
     @Override protected void paintComponent(Graphics g) {
         g.setColor(getBackground());
         g.fillRect(0, 0, getWidth(), getHeight());
-        if (!state.isClosed()) renderer.paint((Graphics2D) g);
+        if (state.isClosed()) return;
+        renderer.paint((Graphics2D) g, blinkOff ? lastCursor : null);
+        var cursor = state.cursor();
+        if (!isShowing() || !isFocusOwner() || !cursor.visible() || !cursor.inViewport() || !cursor.blinking()) {
+            stopBlink();
+        } else if (!cursor.equals(lastCursor)) {
+            lastCursor = cursor;
+            blinkOff = false;
+            blink.restart();
+        }
+    }
+
+    private void stopBlink() {
+        blink.stop();
+        lastCursor = null;
+        blinkOff = false;
     }
 
     @Override protected void processKeyEvent(KeyEvent e) {
@@ -120,6 +152,7 @@ public final class TerminalView extends JComponent implements AutoCloseable {
 
     /** Releases only this view's resources, never the caller's terminal. */
     @Override public void close() {
+        stopBlink();
         renderer.invalidate();
         state.close();
     }

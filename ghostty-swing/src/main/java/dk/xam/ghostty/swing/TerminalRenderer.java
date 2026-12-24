@@ -2,6 +2,7 @@ package dk.xam.ghostty.swing;
 
 import dk.xam.ghostty.vt.CellStyle;
 import dk.xam.ghostty.vt.CellWidth;
+import dk.xam.ghostty.vt.Cursor;
 import dk.xam.ghostty.vt.RenderColors;
 import dk.xam.ghostty.vt.RenderState;
 import dk.xam.ghostty.vt.TerminalRow;
@@ -37,6 +38,11 @@ public final class TerminalRenderer {
 
     /** Capture, paint at the origin and acknowledge damage. */
     public void paint(Graphics2D target) {
+        paint(target, null);
+    }
+
+    // Only hide the cursor that started the blink; movement must be visible immediately.
+    void paint(Graphics2D target, Cursor hidden) {
         state.update();
         var colors = state.colors();
         int w = width * state.columns(), h = height * state.rows();
@@ -60,7 +66,7 @@ public final class TerminalRenderer {
         target.drawImage(image, 0, 0, w, h, null);
         // Keep the cursor out of the cache so movement doesn't leave a trail.
         var cursor = state.cursor();
-        if (cursor.visible() && cursor.inViewport()) {
+        if (cursor.visible() && cursor.inViewport() && !(cursor.blinking() && cursor.equals(hidden))) {
             var overlay = target.create();
             try {
                 overlay.setColor(new Color(colors.cursor().orElse(colors.foreground())));
