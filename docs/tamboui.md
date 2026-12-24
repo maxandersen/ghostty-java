@@ -56,8 +56,8 @@ raw byte stream until EOF. Both print the final 48×5 screen inside a panel.
 
 ## Kitty graphics
 
-The demo enables native graphics for `TERM=xterm-kitty`, `TERM=xterm-ghostty`
-or `TERM_PROGRAM=ghostty`. To opt in on another terminal that supports the
+The demo enables native graphics for `TERM=xterm-kitty`, `xterm-ghostty` or
+`xterm-rex`, and for `TERM_PROGRAM=ghostty` or `rex`. To opt in on another terminal that supports the
 Kitty graphics protocol, run:
 
 ```sh

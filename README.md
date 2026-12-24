@@ -133,7 +133,7 @@ a pane. Closing the last pane ends the demo.
 The [example](examples/src/main/examples/TamboTerminal.java) owns a PTY per pane.
 The [widget](docs/tamboui.md) renders output and encodes keyboard, mouse and paste events.
 
-In Kitty or Ghostty, try `kitten icat --transfer-mode=stream docs/terminal.png`
+In Kitty, Ghostty or Rex, try `kitten icat --transfer-mode=stream docs/terminal.png`
 inside a pane. For another compatible terminal, start the demo with
 [`--kitty`](docs/tamboui.md#kitty-graphics).
 

@@ -76,8 +76,9 @@ public class TamboTerminal {
     private void run(TuiRunner tui, String[] args) throws Exception {
         boolean forceKitty = args.length > 0 && args[0].equals("--kitty");
         if (forceKitty) args = java.util.Arrays.copyOfRange(args, 1, args.length);
-        if (forceKitty || "xterm-kitty".equals(System.getenv("TERM")) || "xterm-ghostty".equals(System.getenv("TERM"))
-                || "ghostty".equalsIgnoreCase(System.getenv("TERM_PROGRAM"))) {
+        String term = System.getenv("TERM"), program = System.getenv("TERM_PROGRAM");
+        if (forceKitty || "xterm-kitty".equals(term) || "xterm-ghostty".equals(term) || "xterm-rex".equals(term)
+                || "ghostty".equalsIgnoreCase(program) || "rex".equalsIgnoreCase(program)) {
             KittyPng.install();
             kitty = tui.backend();
         }
