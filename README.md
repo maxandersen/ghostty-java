@@ -185,11 +185,12 @@ view.close();    // when removing the view; the caller still owns terminal
 See the [JavaFX guide](docs/javafx.md) for resizing, fonts, emoji, styling, input,
 links, Kitty images and rendering a PNG without a display.
 
-## How is this different from…
+## Why another Java binding for Ghostty?
 
-* **GhosttyFX**: a JavaFX terminal widget that manages a backend session. Here the headless model, JavaFX view and application-owned transport have independent lifetimes.
-* **IntelliJ's terminal emulator**: a Kotlin/IntelliJ-platform emulator with its own model. This
-  delegates all emulation to libghostty-vt and keeps no screen model of its own.
+| Project | Why I built `ghostty-java` instead |
+|---|---|
+| [GhosttyFX](https://github.com/vlaaad/ghosttyfx) by [Vladislav Protsenko](https://github.com/vlaaad) | GhosttyFX is a great JavaFX terminal control. When I tried it, the core was tied to JavaFX and the view owned the backend session. I wanted to use libghostty-vt outside JavaFX and be able to dispose of a JavaFX view without killing the terminal. That's why I ended up writing my own bindings and view. |
+| [JetBrains' IntelliJ terminal emulator](https://github.com/JetBrains/intellij-community/tree/master/plugins/terminal/emulator) | IntelliJ also uses libghostty-vt. I couldn't find a standalone Java library for its Kotlin integration that I could reuse outside IntelliJ. I wanted a core I could use without Kotlin, Swing or the IntelliJ Platform. |
 
 ## Documentation
 
