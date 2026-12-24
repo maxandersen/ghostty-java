@@ -4,10 +4,10 @@ Build or stage the host native library as described in the [quick start](../READ
 
 ```sh
 mvn install
-mvn -pl examples/javafx-playback exec:exec
+mvn -pl examples exec:exec -Dexample.mainClass=Playback
 # Render the bundled sample without a display, or append a path to a raw ANSI byte stream.
-mvn -pl examples/javafx-playback exec:exec -Dexample.args=--png
-# Output: examples/javafx-playback/target/terminal.png
+mvn -pl examples exec:exec -Dexample.mainClass=Playback -Dexample.args=--png
+# Output: examples/target/terminal.png
 ```
 
 The example shows the final 80×24 screen, not a timed replay or an interactive shell.

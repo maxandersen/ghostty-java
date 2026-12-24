@@ -132,6 +132,6 @@ t.withNativeHandle(h -> {                       // serialized with writes/close;
 });
 ```
 
-Full raw-only program: [`examples/raw-ffm`](../examples/raw-ffm/src/main/java/examples/RawFfm.java).
+Full raw-only program: [`RawFfm.java`](../examples/src/main/examples/RawFfm.java).
 Call `GhosttyLibrary.load()` first for readable load errors. Avoid `import static GhosttyVt.*`
 next to the facade: its `GhosttyTerminal` layout field shadows the facade class.

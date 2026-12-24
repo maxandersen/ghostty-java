@@ -55,7 +55,8 @@ public final class Playback {
                     image.getPixelReader().getPixels(0, 0, w, h, PixelFormat.getIntArgbInstance(), pixels, 0, w);
                     var output = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
                     output.setRGB(0, 0, w, h, pixels, 0, w);
-                    ImageIO.write(output, "png", Path.of("target", "terminal.png").toFile());
+                    Path dir = Files.createDirectories(Path.of("target"));
+                    ImageIO.write(output, "png", dir.resolve("terminal.png").toFile());
                 } finally {
                     javafx.application.Platform.exit();
                 }

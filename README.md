@@ -26,22 +26,26 @@ With `ghostty-vt` you can assert that in a test, inspect the color or render jus
 ### Try it with JBang
 
 The snapshots aren't on Maven Central yet. [Build once with Maven](#try-it), then run these [JBang](https://www.jbang.dev/) commands from the repository root.
-The examples declare their dependencies and native-access flags.
+Each file in [examples](examples/src/main/examples/) runs on its own. For a quick native library check, run `jbang examples/src/main/examples/Smoke.java`.
 
 ```sh
-printf 'Downloading 10%%\r\033[2K\033[32mDone\033[0m\r\n' | jbang screen -
+printf 'Downloading 10%%\r\033[2K\033[32mDone\033[0m\r\n' | jbang examples/src/main/examples/AnsiStream.java -
 ```
 
-[screen](examples/ansi-stream/src/main/java/examples/AnsiStream.java) prints the final 80×24 screen as plain text, then with styles, followed by the cursor position.
+[AnsiStream.java](examples/src/main/examples/AnsiStream.java) prints the final 80×24 screen as plain text, then with styles, followed by the cursor position.
 Look for `Done` on its own, first plain and then green.
 
 ```sh
 # Compare the same built-in sample using the Java API and the raw C bindings.
-jbang screen
-jbang raw-vt
+jbang examples/src/main/examples/AnsiStream.java
+jbang examples/src/main/examples/RawFfm.java
+
+# Inspect dirty rows and Kitty image placements.
+jbang examples/src/main/examples/RenderDamageDemo.java
+jbang examples/src/main/examples/KittyImages.java
 ```
 
-Both examples show the same text. [raw-vt](examples/raw-ffm/src/main/java/examples/RawFfm.java) calls the C API directly. To inspect your own raw output recording, use `jbang screen session.ansi`.
+[RawFfm.java](examples/src/main/examples/RawFfm.java) calls the C API directly and prints the same screen text as `AnsiStream.java`. To inspect your own raw output recording, use `jbang examples/src/main/examples/AnsiStream.java session.ansi`.
 
 ### Write bytes, read a row
 
@@ -85,12 +89,11 @@ flowchart TD
 
 ![JavaFX playback showing ANSI colors, Unicode and text styles](docs/terminal.png)
 
-Run [the JavaFX example](examples/javafx-playback/src/main/java/examples/Playback.java) after the same local build:
+Run [the JavaFX example](examples/src/main/examples/Playback.java) after the same local build:
 
 ```sh
-jbang playback                    # Open the sample above in a window
-mkdir -p target
-jbang playback --png              # Write target/terminal.png without a display
+jbang examples/src/main/examples/Playback.java        # Open the sample above in a window
+jbang examples/src/main/examples/Playback.java --png  # Write target/terminal.png without a display
 ```
 
 Append a raw recording path to either command to see its final screen. This example doesn't start a shell.
@@ -129,15 +132,15 @@ Without JBang, run the examples with Maven:
 
 ```sh
 # Print the final screen as plain text, then with ANSI styles.
-mvn -q -pl examples/ansi-stream exec:exec
+mvn -q -pl examples exec:exec -Dexample.mainClass=AnsiStream
 
 # Open the JavaFX sample shown above.
-mvn -pl examples/javafx-playback exec:exec
+mvn -pl examples exec:exec -Dexample.mainClass=Playback
 ```
 
 In IntelliJ IDEA, open the root `pom.xml` as a Maven project or reload it if already open.
 No profile is needed. To build without JavaFX (including on a Windows ARM64 JDK),
-run `mvn -pl '!ghostty-javafx,!examples/javafx-playback' install`.
+run `mvn -pl '!ghostty-javafx,!examples' install`.
 
 ## Install
 
@@ -236,7 +239,7 @@ Details: [docs/ownership.md](docs/ownership.md).
 ## Documentation
 
 * [Architecture](docs/architecture.md) and [rendering options](docs/rendering.md)
-* [Raw bindings](docs/api-notes.md#raw-bindings) and [raw FFM example](examples/raw-ffm/src/main/java/examples/RawFfm.java)
+* [Raw bindings](docs/api-notes.md#raw-bindings) and [raw FFM example](examples/src/main/examples/RawFfm.java)
 * [Replay benchmark](benchmarks/README.md)
 
 ## Contributing

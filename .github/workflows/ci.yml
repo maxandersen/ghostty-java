@@ -51,7 +51,7 @@ jobs:
       - name: Build + test (mvn install, so examples can resolve the artifacts)
         run: mvn -B install
       - name: Smoke test the packaged natives
-        run: mvn -B -q -pl examples/smoke exec:exec
+        run: mvn -B -q -pl examples exec:exec
       - name: Linux binary must not need a glibc newer than linux.glibc.min
         if: runner.os == 'Linux'
         run: |
@@ -62,7 +62,7 @@ jobs:
       - name: Smoke test on an old distro (Rocky Linux 8, glibc 2.28)
         if: runner.os == 'Linux'
         run: |
-          cp=$(mvn -q -B -pl examples/smoke dependency:build-classpath -Dmdep.outputFile=/dev/stdout -Dmdep.includeScope=runtime):$PWD/examples/smoke/target/classes
+          cp=$(mvn -q -B -pl examples dependency:build-classpath -Dmdep.outputFile=/dev/stdout -Dmdep.includeScope=runtime):$PWD/examples/target/classes
           docker run --rm -v "$HOME:$HOME" -v "$JAVA_HOME:$JAVA_HOME" -v "$PWD:$PWD" -w "$PWD" rockylinux:8 \
             sh -c "ldd --version | head -1 && $JAVA_HOME/bin/java --enable-native-access=ALL-UNNAMED -cp '$cp' examples.Smoke"
       - name: Dependency tree must not contain UI/PTY libraries
@@ -111,12 +111,12 @@ jobs:
       # JavaFX 27 has no win-aarch64 graphics artifact on Maven Central.
       - name: Verify LLP64 layouts and core on Windows ARM64
         if: matrix.arch == 'aarch64'
-        run: mvn -B -pl '!ghostty-javafx,!examples/javafx-playback' verify
+        run: mvn -B -pl '!ghostty-javafx,!examples' verify
       - name: Smoke test with only the Windows classifier on the native classpath
         shell: pwsh
         run: |
           $dllJar = (Get-Item ghostty-vt-natives/target/*-${{ matrix.windows }}.jar).FullName
-          java --enable-native-access=ALL-UNNAMED -cp "examples/smoke/target/*;ghostty-vt/target/*;ghostty-vt-ffm/target/*;$dllJar" examples.Smoke
+          java --enable-native-access=ALL-UNNAMED -cp "ghostty-vt/target/*;ghostty-vt-ffm/target/*;$dllJar" examples/src/main/examples/Smoke.java
 
   bindings-up-to-date:
     # macOS is the canonical generation platform (exact diff). Linux checks LP64 equivalence:

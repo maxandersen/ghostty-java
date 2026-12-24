@@ -28,7 +28,7 @@ import java.util.Random;
  * </pre>
  */
 public class AnsiStream {
-    /** Shared with examples.RawFfm so both layers can be compared. */
+    /** Shared with RawFfm so both layers can be compared. */
     static final String SAMPLE = "Hello, World!\r\n"
             + "\u001b[1;32mGreen Text\u001b[0m\r\n"
             + "\u001b[1;1HTop-left corner\r\n"

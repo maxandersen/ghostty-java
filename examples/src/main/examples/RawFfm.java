@@ -17,7 +17,7 @@ import static dk.xam.ghostty.vt.ffm.generated.GhosttyVt.*;
 import static java.lang.foreign.ValueLayout.*;
 
 /**
- * The same output as examples.AnsiStream's plain-text section, using only the generated
+ * The same output as AnsiStream's plain-text section, using only the generated
  * jextract bindings (no facade). Mirrors upstream example/c-vt-stream/src/main.c.
  */
 public class RawFfm {
