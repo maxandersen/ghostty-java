@@ -26,6 +26,16 @@
     </dependency>
     <dependency>
       <groupId>${project.groupId}</groupId>
+      <artifactId>ghostty-tamboui</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>dev.tamboui</groupId>
+      <artifactId>tamboui-toolkit</artifactId>
+      <version>${tamboui.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>${project.groupId}</groupId>
       <artifactId>ghostty-vt-natives</artifactId>
       <scope>runtime</scope>
     </dependency>

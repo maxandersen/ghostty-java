@@ -6,7 +6,7 @@ Use [Ghostty's terminal engine](https://github.com/ghostty-org/ghostty/tree/vt-1
 There are two parts to this project:
 
 1. **[The core library (`ghostty-vt`)](#the-core-library)** turns a stream of bytes into a terminal screen you can inspect from Java. No display required.
-2. **[Libraries built on top of `ghostty-vt`](#terminal-views)** let you embed a terminal in your application, starting with JavaFX.
+2. **[Libraries built on top of `ghostty-vt`](#terminal-views)** let you embed a terminal in a JavaFX application or a TamboUI layout.
 
 This is an independent project, not affiliated with Ghostty. [Status](IMPLEMENTATION_STATUS.md): 0.1.0-SNAPSHOT, based on libghostty-vt 1.0.1.
 
@@ -79,7 +79,7 @@ For a live session your application connects the terminal to a process, PTY or r
 ```mermaid
 flowchart TD
     FX["JavaFX · TerminalView"] --> VT["ghostty-vt · Java API"]
-    T["TamboUI (idea)"] -.-> VT
+    T["TamboUI · TerminalWidget"] --> VT
     S["Swing (idea)"] -.-> VT
     VT --> FFM["ghostty-vt-ffm · Java 25+ bindings"]
     FFM --> C["libghostty-vt · native engine"]
@@ -88,7 +88,7 @@ flowchart TD
 | Integration | What it provides | Status |
 |---|---|---|
 | [JavaFX 27](#javafx-output-view) | `TerminalView` with keyboard, mouse, selection and paste support | Available in `ghostty-javafx` |
-| [TamboUI](docs/tamboui.md) | A terminal widget inside a TUI, or a Ghostty backend for a TamboUI app | Idea only |
+| [TamboUI 0.7](docs/tamboui.md) | `TerminalWidget` renders a terminal inside a TUI, including Toolkit layouts | Experimental in `ghostty-tamboui` |
 | [Swing](docs/swing.md) | A terminal component for Swing applications | Idea only |
 
 ### JavaFX output view
@@ -116,6 +116,17 @@ view.close();    // when removing the view; the caller still owns terminal
 
 See the [JavaFX guide](docs/javafx.md) for resizing, fonts, emoji, styling, input,
 links, Kitty images and rendering a PNG without a display.
+
+### TamboUI terminal widget
+
+Pipe a byte stream into a terminal inside a TamboUI panel:
+
+```sh
+printf 'Building...\r\033[2K\033[32mDone\033[0m\r\n' | jbang examples/src/main/examples/TamboTerminal.java -
+```
+
+Use `frame.renderWidget(view, area)` or wrap the view with `Toolkit.widget(view)`.
+See the [widget guide](docs/tamboui.md) and [runnable example](examples/src/main/examples/TamboTerminal.java).
 
 ## Try it
 
@@ -152,7 +163,7 @@ run `mvn -pl '!ghostty-javafx,!examples' install`.
 
 Not on Maven Central yet. [Build locally](#try-it) or use a
 [GitHub Packages snapshot](docs/github-packages.md) once published.
-For JavaFX, replace `ghostty-vt` with `ghostty-javafx` in the dependencies below.
+For a view, replace `ghostty-vt` with `ghostty-javafx` or `ghostty-tamboui` in the dependencies below.
 
 ```xml
 <dependency>

@@ -69,7 +69,7 @@ jobs:
         run: |
           mvn -B -q -pl ghostty-vt,ghostty-vt-ffm dependency:tree -DoutputFile=deps.txt -DappendOutput=true
           cat ghostty-vt*/deps.txt
-          ! grep -Ei 'javafx|swing|kotlin|jline|pty4j|intellij' ghostty-vt*/deps.txt
+          ! grep -Ei 'javafx|swing|tamboui|kotlin|jline|pty4j|intellij' ghostty-vt*/deps.txt
       - uses: actions/upload-artifact@v7
         with:
           name: natives-${{ matrix.classifier }}
@@ -175,7 +175,7 @@ jobs:
             (cd "native-build/$platform" && sha256sum -c -- *.sha256)
           done
           repo="$PWD/target/staging-deploy"
-          mvn -B -Prelease -pl ghostty-vt-ffm,ghostty-vt-natives,ghostty-vt,ghostty-javafx -am \
+          mvn -B -Prelease -pl ghostty-vt-ffm,ghostty-vt-natives,ghostty-vt,ghostty-javafx,ghostty-tamboui -am \
             -DaltSnapshotDeploymentRepository="snapshots::file://$repo" clean deploy
           for platform in "${platforms[@]}"; do
             test -s "$repo"/dk/xam/ghostty/ghostty-vt-natives/*-SNAPSHOT/*-"$platform".jar

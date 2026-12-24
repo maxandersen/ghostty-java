@@ -30,7 +30,7 @@ Date: 2026-11-12 · Version 0.1.0-SNAPSHOT · Primary platform: macOS 26.0.1 / A
 ### Implemented (with tests)
 
 * **Build/repo**: Maven multi-module (`ghostty-vt-ffm`, `ghostty-vt`, `ghostty-vt-natives`,
-  `examples/*`), JPMS modules, Java 25 `release`, MIT `LICENSE`, `NOTICE`, `.github/workflows/ci.yml`.
+  `ghostty-javafx`, `ghostty-tamboui`, `examples`), JPMS modules, Java 25 `release`, MIT `LICENSE`, `NOTICE`, `.github/workflows/ci.yml`.
 * **Scripts**: `pin-upstream.sh` (downloads the release tarballs; checks pinned SHA-256, the
   release `SHA256SUMS` and minisign signatures; refuses tampered files; git fallback mode),
   `build-native.sh` (offline `--system` build with an empty Zig cache, host + cross, reproducible

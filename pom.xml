@@ -27,6 +27,7 @@
     <module>ghostty-vt-natives</module>
     <module>ghostty-vt</module>
     <module>ghostty-javafx</module>
+    <module>ghostty-tamboui</module>
     <module>examples</module>
   </modules>
 
@@ -34,6 +35,7 @@
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <maven.compiler.release>25</maven.compiler.release>
     <junit.version>5.13.4</junit.version>
+    <tamboui.version>0.7.0</tamboui.version>
 
     <module.ffm>dk.xam.ghostty.vt.ffm</module.ffm>
     <module.facade>dk.xam.ghostty.vt</module.facade>

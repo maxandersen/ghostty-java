@@ -13,6 +13,7 @@ your code ──► ghostty-vt (facade, hand-written)  ──► ghostty-vt-ffm 
 | `ghostty-vt` | `GhosttyTerminal`, `RenderState`, `TerminalRow`/`CellView`/`TerminalCell`, `TerminalEffects`, `Scrollback`, `TerminalInput`, `KittyGraphics`. | `ghostty-vt-ffm` (`requires transitive`) |
 | `ghostty-vt-natives` | `ghostty-vt-natives/<classifier>/<lib>` + `.sha256` + build properties. | nothing |
 | `ghostty-javafx` | Optional JavaFX view, keyboard and mouse adapters. | `ghostty-vt`, JavaFX graphics |
+| `ghostty-tamboui` | Optional [terminal widget](tamboui.md) for a TamboUI buffer. | `ghostty-vt`, `tamboui-core` |
 | [`examples`](../examples/src/main/examples/) | Standalone JBang examples compiled together by Maven. Not published. | |
 
 ## Packages and modules
@@ -45,8 +46,8 @@ Design rules followed:
 
 `GhosttyTerminal` emulates a byte stream. It doesn't start a process, own a window or know
 which transport supplied the bytes. Keep JavaFX, PTYs, Valp and application frameworks out
-of `ghostty-vt`. A [TamboUI backend](tamboui.md) or [Swing frontend](swing.md)
-could consume the facade without changing those dependencies.
+of `ghostty-vt`. The [TamboUI widget](tamboui.md) consumes the same facade as JavaFX,
+without depending on it. A [Swing frontend](swing.md) could do the same.
 
 The host owns the transport and the model. A local shell, a zmx attachment and a Rex stream
 can use the same view. Detaching a client must not kill a durable session. Keep pty4j as a
