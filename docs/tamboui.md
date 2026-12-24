@@ -44,8 +44,12 @@ the last pane closes. There is no detach or persistence after the demo exits.
 
 The wheel scrolls history unless the child requests mouse reports. Hold Shift
 to prefer history if your outer terminal forwards modified wheel events.
-The demo declines unsafe pastes, including multiline commands, when the
-outer terminal identifies them as paste events.
+
+Use the outer terminal's paste shortcut. Ordinary text goes straight to the
+focused pane. If libghostty flags a paste as unsafe (even a single trailing
+newline can run a command), the pane title asks **Paste? y/N**. Press **y**
+to send it or **Esc** to cancel. This check requires the outer terminal to
+send bracketed paste events; plain keystrokes can't be distinguished from typing.
 
 For noninteractive playback, `--sample` shows built-in output and `-` reads a
 raw byte stream until EOF. Both print the final 48×5 screen inside a panel.

@@ -22,6 +22,7 @@ import dev.tamboui.tui.TuiConfig;
 import dev.tamboui.tui.TuiRunner;
 import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.tui.event.MouseEvent;
+import dev.tamboui.tui.event.PasteEvent;
 import dev.tamboui.tui.event.ResizeEvent;
 import dk.xam.ghostty.tamboui.TerminalWidget;
 import dk.xam.ghostty.vt.GhosttyTerminal;
@@ -49,6 +50,7 @@ public class TamboTerminal {
     private Pane active;
     private int nextId = 1;
     private boolean prefix, zoom;
+    private PasteEvent pendingPaste;
     private String notice = "";
 
     public static void main(String[] args) throws Exception {
@@ -80,6 +82,24 @@ public class TamboTerminal {
                 var event = tui.pollEvent(Duration.ofMillis(20));
                 if (event == null) continue;
                 if (event instanceof ResizeEvent) {
+                    repaint.set(true);
+                } else if (pendingPaste != null) {
+                    if (event instanceof KeyEvent key && key.isPress()) {
+                        if (key.isCharIgnoreCase('y') && !key.hasNonShiftModifier()) {
+                            active.view.handle(pendingPaste, active::send, text -> true);
+                        }
+                        pendingPaste = null;
+                        repaint.set(true);
+                    } else if (event instanceof MouseEvent mouse && mouse.isPress()) {
+                        pendingPaste = null;
+                        repaint.set(true);
+                    }
+                } else if (event instanceof PasteEvent paste) {
+                    prefix = false;
+                    active.view.handle(paste, active::send, text -> {
+                        pendingPaste = paste;
+                        return false; // Confirm on the UI thread before sending anything.
+                    });
                     repaint.set(true);
                 } else if (event instanceof KeyEvent key && shortcut(key)) {
                     repaint.set(true);
@@ -154,6 +174,7 @@ public class TamboTerminal {
     private void focus(Pane pane) {
         if (pane == active) return;
         if (active != null) active.focus(false);
+        pendingPaste = null; // Never send a pending paste to a different shell.
         active = pane;
         active.focus(true);
         prefix = false;
@@ -289,8 +310,10 @@ public class TamboTerminal {
             }
             String title = " " + id + " ";
             if (this == active) {
-                title += prefix ? "v right · s below · o next · z zoom · x close "
-                        : !notice.isEmpty() ? notice + " " : (zoom ? "zoom  " : "") + "Ctrl+B menu  Ctrl+] close ";
+                if (pendingPaste != null) title += "Paste? y/N · May run commands ";
+                else if (prefix) title += "v right · s below · o next · z zoom · x close ";
+                else if (!notice.isEmpty()) title += notice + " ";
+                else title += (zoom ? "zoom  " : "") + "Ctrl+B menu  Ctrl+] close ";
             }
             panel(title, widget(view)).rounded().borderColor(this == active ? Color.CYAN : Color.DARK_GRAY)
                     .render(frame, bounds, RenderContext.empty());
