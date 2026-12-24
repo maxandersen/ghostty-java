@@ -20,12 +20,32 @@ window and try again. Or launch a full-screen application directly:
 jbang examples/src/main/examples/TamboTerminal.java vim
 ```
 
-* Type `exit` to leave the shell. **Ctrl+]** ends the demo and terminates its child.
-  Ctrl+C goes to the child, not the outer application.
-* The wheel scrolls history unless the child requests mouse reports. Hold Shift
-  to prefer history if your outer terminal forwards modified wheel events.
-* The demo declines unsafe pastes, including multiline commands, when the
-  outer terminal identifies them as paste events.
+### Split panes
+
+Press **Ctrl+B**, release it, then press a key:
+
+| Key | Action |
+|---|---|
+| `v` or `%` | Open a shell to the right of the focused pane |
+| `s` or `"` | Open a shell below it |
+| `o` | Focus the next pane (or click a pane) |
+| `z` | Zoom the focused pane or restore the layout |
+| `x` | Terminate the focused session (also **Ctrl+]** without a prefix) |
+| **Ctrl+B** | Send a literal Ctrl+B to the child |
+
+Each split starts a fresh shell in the demo's working directory, even if the
+first pane started Vim. Try splitting right, then splitting the right pane
+below. Run `stty size` in each pane to see the grid available to each process.
+The cyan border marks the focused pane. Ctrl+C goes to its program.
+
+Use `exit` for a normal shell exit. The neighboring pane expands into the freed
+space. Other sessions keep running while zoomed or hidden. The demo ends when
+the last pane closes. There is no detach or persistence after the demo exits.
+
+The wheel scrolls history unless the child requests mouse reports. Hold Shift
+to prefer history if your outer terminal forwards modified wheel events.
+The demo declines unsafe pastes, including multiline commands, when the
+outer terminal identifies them as paste events.
 
 For noninteractive playback, `--sample` shows built-in output and `-` reads a
 raw byte stream until EOF. Both print the final 48×5 screen inside a panel.

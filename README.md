@@ -125,10 +125,12 @@ After the [local build](#try-it), open a real shell inside a TamboUI panel:
 jbang examples/src/main/examples/TamboTerminal.java
 ```
 
-Try an interactive program like Vim. Ctrl+C goes to the child. Type `exit`
-in the shell or press **Ctrl+]** to close the demo.
+Press **Ctrl+B**, then **v** to split right or **s** to split below.
+Click a pane or use **Ctrl+B o** to switch, and **Ctrl+B z** to zoom or restore.
+Ctrl+C goes to the focused program. Type `exit` or press **Ctrl+]** to close
+a pane. Closing the last pane ends the demo.
 
-The [example](examples/src/main/examples/TamboTerminal.java) owns the PTY.
+The [example](examples/src/main/examples/TamboTerminal.java) owns a PTY per pane.
 The [widget](docs/tamboui.md) renders output and encodes keyboard, mouse and paste events.
 
 ## Try it
