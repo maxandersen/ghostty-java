@@ -2,20 +2,38 @@
 
 [![CI](https://github.com/maxandersen/ghostty-java/actions/workflows/ci.yml/badge.svg)](https://github.com/maxandersen/ghostty-java/actions/workflows/ci.yml)
 
-Use [Ghostty's terminal emulation engine](https://github.com/ghostty-org/ghostty/tree/vt-1.0.1/include/ghostty/vt)
-from Java 25+. Feed it ANSI output and read back the screen, render it in JavaFX or build your own renderer.
-
-![JavaFX playback showing ANSI colors, Unicode and text styles](docs/terminal.png)
-
-* **`ghostty-vt`** parses terminal output and tracks the screen, cursor, scrollback and Kitty graphics.
-  Use it to test terminal applications or inspect recorded output without a display.
-* **`ghostty-javafx`** adds a JavaFX 27 view with keyboard, mouse, selection and paste support.
-  The headless library doesn't depend on JavaFX.
-* **`ghostty-vt-ffm`** exposes the C API through generated Java Foreign Function & Memory bindings.
-
-You don't need a shell or PTY to use the library. For a live session, your application owns the process and transport.
+Use [Ghostty's terminal engine](https://github.com/ghostty-org/ghostty/tree/vt-1.0.1/include/ghostty/vt)
+from Java 25+. Call libghostty-vt directly, work with a thin Java API or embed a terminal in your application.
 
 Independent project, not affiliated with Ghostty. [Status](IMPLEMENTATION_STATUS.md): 0.1.0-SNAPSHOT, based on libghostty-vt 1.0.1.
+
+## Use libghostty-vt from Java
+
+* **`ghostty-vt-ffm`** exposes the complete libghostty-vt C API through generated Java 25+ Foreign Function & Memory (FFM) bindings. Use it directly if you want the native types and functions.
+* **`ghostty-vt`** adds a thin Java API. Feed it bytes, inspect the screen, track changes and encode input without allocating native buffers yourself. You still have access to the [raw bindings](docs/api-notes.md#raw-bindings).
+
+Neither module requires a UI toolkit, shell or PTY. You can [inspect ANSI output](#write-bytes-read-a-row), test a terminal application or build your own renderer.
+
+## Embed a terminal in a Java application
+
+The higher-level components in `ghostty-java` build on the same terminal API. Your application owns the process and transport for a live session.
+
+```mermaid
+flowchart TD
+    FX["JavaFX · TerminalView"] --> VT["ghostty-vt · Java API"]
+    T["TamboUI (idea)"] -.-> VT
+    S["Swing (idea)"] -.-> VT
+    VT --> FFM["ghostty-vt-ffm · Java 25+ bindings"]
+    FFM --> C["libghostty-vt · native engine"]
+```
+
+| Integration | What it provides | Status |
+|---|---|---|
+| [JavaFX 27](#javafx-output-view) | `TerminalView` with keyboard, mouse, selection and paste support | Available in `ghostty-javafx` |
+| [TamboUI](docs/tamboui.md) | A terminal widget inside a TUI, or a Ghostty backend for a TamboUI app | Idea only |
+| [Swing](docs/swing.md) | A terminal component for Swing applications | Idea only |
+
+![JavaFX playback showing ANSI colors, Unicode and text styles](docs/terminal.png)
 
 ## Write bytes, read a row
 
@@ -88,7 +106,9 @@ Gradle users with a local Maven build need `mavenLocal()` in their repositories.
 
 ### How the native binary is chosen
 
-Choose the classifier for your **JVM**, not necessarily your host CPU:
+`ghostty-vt-natives` packages prebuilt binaries. If you already have a compatible libghostty-vt, omit that dependency and [point the loader at your library](docs/compatibility.md#how-the-native-binary-is-chosen).
+
+For prebuilt binaries, choose the classifier for your **JVM**, not necessarily your host CPU:
 
 | Platform | Status |
 |---|---|
@@ -175,7 +195,7 @@ links, Kitty images and rendering a PNG without a display.
 
 * [Architecture](docs/architecture.md) and [rendering options](docs/rendering.md)
 * [Raw bindings](docs/api-notes.md#raw-bindings) and [raw FFM example](examples/raw-ffm/src/main/java/examples/RawFfm.java)
-* [Replay benchmark](benchmarks/README.md) and [proposed TamboUI backend](docs/tamboui.md)
+* [Replay benchmark](benchmarks/README.md)
 
 ## Contributing
 
