@@ -7,16 +7,25 @@ import dk.xam.ghostty.vt.TerminalInput;
 import dk.xam.ghostty.vt.TerminalInput.Key;
 
 import javax.swing.JComponent;
+import javax.swing.JOptionPane;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.GraphicsEnvironment;
+import java.awt.datatransfer.Clipboard;
+import java.awt.datatransfer.DataFlavor;
+import java.awt.datatransfer.StringSelection;
+import java.awt.datatransfer.UnsupportedFlavorException;
+import java.awt.event.FocusAdapter;
+import java.awt.event.FocusEvent;
 import java.awt.event.HierarchyEvent;
 import java.awt.event.KeyEvent;
-import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
+import java.io.IOException;
 import java.util.function.BiConsumer;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 import static java.awt.event.KeyEvent.*;
 
@@ -27,11 +36,20 @@ public final class TerminalView extends JComponent implements AutoCloseable {
     private final TerminalRenderer renderer;
     private final PtyWriter send;
     private final BiConsumer<Integer, Integer> resize;
+    private final TerminalMouse mouse;
+    private final Supplier<Clipboard> clipboard;
+    private Predicate<String> confirmUnsafe = this::confirmPaste;
     private int columns, rows;
     private char highSurrogate;
 
-    /** Callbacks receive encoded keyboard bytes and new PTY columns/rows on the EDT. */
+    /** Callbacks receive encoded input bytes and new PTY columns/rows on the EDT. */
     public TerminalView(GhosttyTerminal terminal, PtyWriter send, BiConsumer<Integer, Integer> resize) {
+        this(terminal, send, resize, () -> java.awt.Toolkit.getDefaultToolkit().getSystemClipboard());
+    }
+
+    TerminalView(GhosttyTerminal terminal, PtyWriter send, BiConsumer<Integer, Integer> resize,
+                 Supplier<Clipboard> clipboard) {
+        this.clipboard = clipboard;
         this.terminal = terminal;
         this.send = send;
         this.resize = resize;
@@ -43,11 +61,18 @@ public final class TerminalView extends JComponent implements AutoCloseable {
         setFocusTraversalKeysEnabled(false);
         setOpaque(true);
         setBackground(Color.BLACK);
-        addMouseListener(new MouseAdapter() {
-            @Override public void mousePressed(MouseEvent e) { requestFocusInWindow(); }
+        mouse = new TerminalMouse(this, terminal, send, renderer.width, renderer.height);
+        addMouseListener(mouse);
+        addMouseMotionListener(mouse);
+        addMouseWheelListener(mouse);
+        addFocusListener(new FocusAdapter() {
+            @Override public void focusLost(FocusEvent e) { mouse.reset(); }
         });
         addHierarchyListener(e -> {
-            if ((e.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0 && !isShowing()) renderer.invalidate();
+            if ((e.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0 && !isShowing()) {
+                mouse.reset();
+                renderer.invalidate();
+            }
         });
     }
 
@@ -59,6 +84,7 @@ public final class TerminalView extends JComponent implements AutoCloseable {
         terminal.resize(cols, lines, renderer.width, renderer.height);
         columns = cols;
         rows = lines;
+        mouse.resize(columns, rows);
         resize.accept(columns, rows);
         repaint();
     }
@@ -70,12 +96,92 @@ public final class TerminalView extends JComponent implements AutoCloseable {
     }
 
     @Override protected void processKeyEvent(KeyEvent e) {
-        if (state.isClosed() || e.isMetaDown() || e.isConsumed()) return;
+        if (state.isClosed() || e.isConsumed()) return;
+        if (e.getID() == KEY_PRESSED && shortcut(e)) {
+            e.consume();
+            return;
+        }
+        if (e.isMetaDown()) return;
         var key = translate(e);
         if (key == null) return;
         e.consume();
-        byte[] bytes = terminal.input().encodeKey(key);
-        if (bytes.length > 0) send.write(bytes);
+        sendInput(terminal.input().encodeKey(key));
+    }
+
+    private boolean shortcut(KeyEvent e) {
+        int mods = e.getModifiersEx();
+        int code = e.getKeyCode();
+        if (mods == META_DOWN_MASK || mods == (CTRL_DOWN_MASK | SHIFT_DOWN_MASK)) {
+            if (code == VK_C) copySelection();
+            else if (code == VK_V) pasteClipboard();
+            else return false;
+            return true;
+        }
+        if (mods != SHIFT_DOWN_MASK) return false;
+        var history = terminal.scrollback();
+        switch (code) {
+            case VK_PAGE_UP -> history.scrollBy(-terminal.rows());
+            case VK_PAGE_DOWN -> history.scrollBy(terminal.rows());
+            case VK_HOME -> history.scrollToTop();
+            case VK_END -> history.scrollToBottom();
+            default -> { return false; }
+        }
+        repaint();
+        return true;
+    }
+
+    private void sendInput(byte[] bytes) {
+        if (bytes.length == 0) return;
+        if (!terminal.scrollback().viewportAtBottom()) {
+            terminal.scrollback().scrollToBottom();
+            repaint();
+        }
+        send.write(bytes);
+    }
+
+    /** Explicit user action only; terminal output never reads or writes the clipboard. */
+    public void copySelection() {
+        if (state.isClosed()) return;
+        String text = terminal.selection().text();
+        if (text.isEmpty()) return;
+        try {
+            clipboard.get().setContents(new StringSelection(text), null);
+        } catch (IllegalStateException | java.awt.HeadlessException | SecurityException unavailable) {
+            getToolkit().beep();
+        }
+    }
+
+    public void pasteClipboard() {
+        if (state.isClosed()) return;
+        String text;
+        try {
+            text = (String) clipboard.get().getData(DataFlavor.stringFlavor);
+        } catch (IOException | UnsupportedFlavorException | IllegalStateException
+                 | java.awt.HeadlessException | SecurityException unavailable) {
+            getToolkit().beep();
+            return;
+        }
+        pasteText(text);
+    }
+
+    /** Override the default Cancel-first dialog, e.g. to deny unsafe pastes outright. */
+    public void setConfirmUnsafePaste(Predicate<String> confirm) {
+        confirmUnsafe = java.util.Objects.requireNonNull(confirm);
+    }
+
+    private boolean confirmPaste(String text) {
+        if (GraphicsEnvironment.isHeadless()) return false;
+        String[] options = {"Cancel", "Paste"};
+        return JOptionPane.showOptionDialog(this,
+                "This paste contains control characters or line breaks and may run commands. Paste anyway?",
+                "Confirm paste", JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE,
+                null, options, options[0]) == 1;
+    }
+
+    public void pasteText(String text) {
+        if (state.isClosed() || text == null) return;
+        // A modal confirmation runs a nested event loop that may close the view.
+        sendInput(terminal.input().encodePaste(text, value -> confirmUnsafe.test(value) && !state.isClosed()));
     }
 
     private TerminalInput.KeyEvent translate(KeyEvent e) {
@@ -120,6 +226,7 @@ public final class TerminalView extends JComponent implements AutoCloseable {
 
     /** Releases only this view's resources, never the caller's terminal. */
     @Override public void close() {
+        mouse.close();
         renderer.invalidate();
         state.close();
     }
