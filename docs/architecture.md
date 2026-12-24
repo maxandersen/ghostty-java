@@ -13,7 +13,7 @@ your code ──► ghostty-vt (facade, hand-written)  ──► ghostty-vt-ffm 
 | `ghostty-vt` | `GhosttyTerminal`, `RenderState`, `TerminalRow`/`CellView`/`TerminalCell`, `TerminalEffects`, `Scrollback`, `TerminalInput`, `KittyGraphics`. | `ghostty-vt-ffm` (`requires transitive`) |
 | `ghostty-vt-natives` | `ghostty-vt-natives/<classifier>/<lib>` + `.sha256` + build properties. | nothing |
 | `ghostty-javafx` | Optional JavaFX view, keyboard and mouse adapters. | `ghostty-vt`, JavaFX graphics |
-| `ghostty-tamboui` | Optional [terminal widget](tamboui.md) and input handling. | `ghostty-vt`, `tamboui-tui` |
+| `ghostty-tamboui` | Optional [terminal widget](tamboui.md) and input handling. | `ghostty-vt`, `tamboui-tui`, optional Toolkit and Pty4J for `TerminalElement` |
 | [`examples`](../examples/src/main/examples/) | Standalone JBang examples compiled together by Maven. Not published. | |
 
 ## Packages and modules

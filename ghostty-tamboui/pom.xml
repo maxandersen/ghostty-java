@@ -22,6 +22,18 @@
       <version>${tamboui.version}</version>
     </dependency>
     <dependency>
+      <groupId>dev.tamboui</groupId>
+      <artifactId>tamboui-toolkit</artifactId>
+      <version>${tamboui.version}</version>
+      <optional>true</optional>
+    </dependency>
+    <dependency>
+      <groupId>org.jetbrains.pty4j</groupId>
+      <artifactId>pty4j</artifactId>
+      <version>0.13.12</version>
+      <optional>true</optional>
+    </dependency>
+    <dependency>
       <groupId>${project.groupId}</groupId>
       <artifactId>ghostty-vt-natives</artifactId>
       <scope>test</scope>

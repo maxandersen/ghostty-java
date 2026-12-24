@@ -9,6 +9,7 @@ import dev.tamboui.terminal.Frame;
 import dev.tamboui.tui.event.Event;
 import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.tui.event.MouseEvent;
+import dev.tamboui.tui.event.MouseEventKind;
 import dev.tamboui.tui.event.PasteEvent;
 import dev.tamboui.widget.Widget;
 import dk.xam.ghostty.vt.CellStyle;
@@ -35,6 +36,7 @@ public final class TerminalWidget implements Widget, AutoCloseable {
     private Cursor cursor;
     private Rect area = Rect.ZERO;
     private Rect clip = Rect.ZERO;
+    private Consumer<TerminalLink> onLink;
 
     /** Attaches a view without taking ownership of the terminal. */
     public TerminalWidget(GhosttyTerminal terminal) {
@@ -53,6 +55,21 @@ public final class TerminalWidget implements Widget, AutoCloseable {
         if (clip.contains(x, y)) frame.setCursorPosition(x, y);
     }
 
+    /** Underline OSC 8 links and deliver their untrusted targets on left press. Null disables link handling. */
+    public TerminalWidget onLink(Consumer<TerminalLink> action) {
+        onLink = action;
+        return this;
+    }
+
+    boolean handleLink(MouseEvent mouse) {
+        if (onLink == null || cursor == null || mouse.kind() != MouseEventKind.PRESS || !mouse.isLeftButton()
+                || !clip.contains(mouse.x(), mouse.y())) return false;
+        var link = TerminalLink.at(state, area, clip, mouse.x() - area.x(), mouse.y() - area.y(), mouse.modifiers());
+        if (link == null) return false;
+        onLink.accept(link);
+        return true;
+    }
+
     /** Route focused input, declining unsafe pastes. The sink should queue bytes without blocking. */
     public boolean handle(Event event, Consumer<byte[]> send) {
         return handle(event, send, text -> false);
@@ -65,6 +82,8 @@ public final class TerminalWidget implements Widget, AutoCloseable {
     public boolean handle(Event event, Consumer<byte[]> send, Predicate<String> confirmUnsafePaste) {
         if (state.isClosed()) throw new IllegalStateException("TerminalWidget is closed");
         var terminal = state.terminal();
+        if (event instanceof MouseEvent mouse && onLink != null
+                && (!terminal.mouseTracking() || mouse.modifiers().shift()) && handleLink(mouse)) return true;
         byte[] bytes = switch (event) {
             case KeyEvent key -> TerminalEvents.key(terminal.input(), key);
             case PasteEvent paste -> terminal.input().encodePaste(paste.text(), confirmUnsafePaste);
@@ -124,6 +143,7 @@ public final class TerminalWidget implements Widget, AutoCloseable {
                 if (clipped || !cell.hasText() || cell.codePoint() == 0x10eeee) {
                     buffer.set(x, y, style == defaults ? blank : new Cell(" ", style));
                 } else {
+                    if (onLink != null && cell.hasHyperlink()) style = style.underlined();
                     buffer.set(x, y, new Cell(cell.text(), style));
                 }
             });

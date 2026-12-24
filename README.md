@@ -6,7 +6,7 @@ Use [Ghostty's terminal engine](https://github.com/ghostty-org/ghostty/tree/vt-1
 There are two parts to this project:
 
 1. **[The core library (`ghostty-vt`)](#the-core-library)** turns a stream of bytes into a terminal screen you can inspect from Java. No display required.
-2. **[Libraries built on top of `ghostty-vt`](#terminal-views)** let you embed a terminal in a JavaFX application or a TamboUI layout.
+2. **[Libraries built on top of `ghostty-vt`](#terminal-views)** let you embed a terminal in a JavaFX application or try the [TamboUI proof of concept](#tamboui-terminal-widget).
 
 This is an independent project, not affiliated with Ghostty. [Status](IMPLEMENTATION_STATUS.md): 0.1.0-SNAPSHOT, based on libghostty-vt 1.0.1.
 
@@ -88,7 +88,7 @@ flowchart TD
 | Integration | What it provides | Status |
 |---|---|---|
 | [JavaFX 27](#javafx-output-view) | `TerminalView` with keyboard, mouse, selection and paste support | Available in `ghostty-javafx` |
-| [TamboUI 0.7](docs/tamboui.md) | `TerminalWidget` embeds an interactive terminal in a TUI or Toolkit layout | Experimental in `ghostty-tamboui` |
+| [TamboUI 0.7](#tamboui-terminal-widget) | `TerminalElement` runs a local command. `TerminalWidget` displays a session you manage. | Experimental in `ghostty-tamboui` |
 | [Swing](docs/swing.md) | A terminal component for Swing applications | Idea only |
 
 ### JavaFX output view
@@ -119,7 +119,9 @@ links, Kitty images and rendering a PNG without a display.
 
 ### TamboUI terminal widget
 
-After the [local build](#try-it), open a real shell inside a TamboUI panel:
+`ghostty-tamboui` is an **experimental proof of concept**. Add a [TerminalElement](ghostty-tamboui/readme.md) to a Toolkit layout to run an interactive command, or use [TerminalWidget](docs/tamboui.md) with your own PTY or remote session.
+
+After the [local build](#try-it), try the [split-pane demo](examples/src/main/examples/TamboTerminal.java). Each pane runs its own shell:
 
 ```sh
 jbang examples/src/main/examples/TamboTerminal.java
@@ -129,9 +131,6 @@ Press **Ctrl+B**, then **v** to split right or **s** to split below.
 Click a pane or use **Ctrl+B o** to switch, and **Ctrl+B z** to zoom or restore.
 Ctrl+C goes to the focused program. Type `exit` or press **Ctrl+]** to close
 a pane. Closing the last pane ends the demo.
-
-The [example](examples/src/main/examples/TamboTerminal.java) owns a PTY per pane.
-The [widget](docs/tamboui.md) renders output and encodes keyboard, mouse and paste events.
 
 In Kitty, Ghostty or Rex, try `kitten icat --transfer-mode=stream docs/terminal.png`
 inside a pane. For another compatible terminal, start the demo with
@@ -233,7 +232,7 @@ See [how long rows and cells stay valid](docs/ownership.md) and [how to send ter
 | Project | Why I built `ghostty-java` instead |
 |---|---|
 | [GhosttyFX](https://github.com/vlaaad/ghosttyfx) by [Vladislav Protsenko](https://github.com/vlaaad) | GhosttyFX is a great JavaFX terminal control. When I tried it, the core was tied to JavaFX and the view owned the backend session. I wanted to use libghostty-vt outside JavaFX and be able to dispose of a JavaFX view without killing the terminal. That's why I ended up writing my own bindings and view. |
-| [JetBrains' IntelliJ terminal emulator](https://github.com/JetBrains/intellij-community/tree/master/plugins/terminal/emulator) | IntelliJ also uses libghostty-vt. I couldn't find a standalone Java library for its Kotlin integration that I could reuse outside IntelliJ. I wanted a core I could use without Kotlin, Swing or the IntelliJ Platform. |
+| [JetBrains' IntelliJ terminal emulator](https://github.com/JetBrains/intellij-community/tree/master/plugins/terminal/emulator) | IntelliJ's [Ghostty implementation](https://github.com/JetBrains/intellij-community/tree/master/plugins/terminal/emulator/src/com/intellij/terminal/emulator/impl/ghostty) uses [handwritten Kotlin FFM bindings](https://github.com/JetBrains/intellij-community/blob/master/plugins/terminal/emulator/src/com/intellij/terminal/emulator/impl/ghostty/bindings/LibGhosttyVt.kt) for libghostty-vt. I wanted a standalone Java library I could use without Kotlin, Swing or the IntelliJ Platform. |
 
 ## Documentation
 

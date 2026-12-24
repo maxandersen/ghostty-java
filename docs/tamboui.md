@@ -3,7 +3,11 @@
 `ghostty-tamboui` embeds a live `GhosttyTerminal` inside a [TamboUI](https://github.com/tamboui/tamboui) layout.
 The widget renders the screen and translates TamboUI events into bytes for a local
 PTY or remote connection. It depends on `ghostty-vt` and `tamboui-tui` 0.7.0.
-Only the example needs Pty4J, Toolkit and the JLine backend.
+For a local command, add `dev.tamboui:tamboui-toolkit:0.7.0` and
+`org.jetbrains.pty4j:pty4j:0.13.12`. [TerminalElement](../ghostty-tamboui/readme.md)
+fits directly into a Toolkit layout. Keep it across frames and close it when
+removed. The element owns the PTY and handles input and resizing. Your app
+owns the runner and decides what happens when the command exits.
 
 ## Try a shell
 
@@ -170,7 +174,22 @@ the render state, not the terminal or transport. Use one active renderer per ter
 
 Text, wide cells, colors, selection and common SGR modifiers are supported.
 The outer terminal controls glyph widths and blink. Underline variants become
-a single underline. Overlines, underline colors and links aren't forwarded.
+a single underline. Overlines and underline colors aren't forwarded.
+
+### OSC 8 links
+
+Enable mouse capture on the runner and register `.onLink(link -> ...)` on
+`TerminalElement` or `TerminalWidget`. A left press on an underlined OSC 8 link
+delivers a `TerminalLink`. If the child tracks mouse events, use Shift+click.
+
+The callback receives the raw OSC 8 target without parsing or classifying it.
+Your app decides what to do with it. Nothing opens automatically. See the
+[runnable example](../ghostty-tamboui/readme.md) for a custom `demo:` link.
+
+`label()` joins visible cells with the same target across soft wraps. A clipped
+or bounded scan sets `truncated()`. The raw `target()` and label are untrusted;
+escape both before displaying them. `column()` and `row()` are zero-based
+within the terminal viewport. `modifiers()` reports the click's keyboard modifiers.
 
 ## A TamboUI backend is a different direction (not implemented)
 

@@ -10,6 +10,7 @@ import dev.tamboui.tui.event.KeyEventKind;
 import dev.tamboui.tui.event.KeyModifiers;
 import dev.tamboui.tui.event.MouseButton;
 import dev.tamboui.tui.event.MouseEvent;
+import dev.tamboui.tui.event.MouseEventKind;
 import dev.tamboui.tui.event.PasteEvent;
 import dk.xam.ghostty.vt.GhosttyTerminal;
 import org.junit.jupiter.api.Test;
@@ -67,6 +68,55 @@ class TerminalEventsTest {
             sent.reset();
             view.handle(MouseEvent.press(MouseButton.LEFT, 4, 3), sent::writeBytes);
             assertEquals("\033[<0;8;16M", sent.toString(UTF_8));
+        }
+    }
+
+    @Test void linksFollowSoftWrapsButStopAtAnotherTarget() {
+        var links = new java.util.ArrayList<TerminalLink>();
+        try (var t = GhosttyTerminal.create(12, 3); var view = new TerminalWidget(t).onLink(links::add)) {
+            var buffer = Buffer.empty(Rect.of(12, 3));
+            t.write("\033]8;;https://example.org\033\\https://example.org"
+                    + "\033]8;;https://other.org\033\\more\033]8;;\033\\");
+            view.render(buffer.area(), buffer);
+            view.handle(MouseEvent.press(MouseButton.LEFT, 2, 1), sent::writeBytes);
+            view.handle(MouseEvent.press(MouseButton.LEFT, 8, 1), sent::writeBytes);
+            assertEquals("https://example.org", links.getFirst().label());
+            assertEquals("https://example.org", links.getFirst().target());
+            assertEquals("more", links.getLast().label());
+            assertEquals("https://other.org", links.getLast().target());
+            view.render(Rect.of(12, 1), buffer);
+            view.handle(MouseEvent.press(MouseButton.LEFT, 0, 0), sent::writeBytes);
+            assertTrue(links.getLast().truncated());
+            assertEquals("https://exam", links.getLast().label());
+        }
+    }
+
+    @Test void linksUseTheDisplayedTargetAndRespectMouseTracking() {
+        var links = new java.util.ArrayList<TerminalLink>();
+        try (var t = GhosttyTerminal.create(12, 3); var view = new TerminalWidget(t).onLink(links::add)) {
+            var buffer = Buffer.empty(Rect.of(20, 6));
+            var area = new Rect(3, 2, 14, 4);
+            var click = MouseEvent.press(MouseButton.LEFT, 4, 2);
+            t.write("\033]8;;app:42\033\\界go\033]8;;\033\\plain");
+            view.render(area, buffer);
+            assertTrue(view.handle(click, sent::writeBytes));
+            assertFalse(view.handle(MouseEvent.release(MouseButton.LEFT, 4, 2), sent::writeBytes));
+            assertFalse(view.handle(MouseEvent.press(MouseButton.RIGHT, 5, 2), sent::writeBytes));
+            assertFalse(view.handle(MouseEvent.press(MouseButton.LEFT, 7, 2), sent::writeBytes));
+            assertFalse(view.handle(MouseEvent.press(MouseButton.LEFT, 16, 2), sent::writeBytes));
+            t.write("\r\033]8;;app:99\033\\界go\033]8;;\033\\");
+            assertFalse(view.handle(click, sent::writeBytes));
+            assertEquals(1, links.size());
+            assertEquals(new TerminalLink("界go", "app:42", 1, 0, KeyModifiers.NONE, false), links.getFirst());
+
+            t.write("\033[?1000h\033[?1006h");
+            view.render(area, buffer);
+            view.handle(click, sent::writeBytes);
+            assertEquals("\033[<0;2;1M", sent.toString(UTF_8));
+            var shifted = new MouseEvent(MouseEventKind.PRESS, MouseButton.LEFT, 5, 2, KeyModifiers.SHIFT);
+            assertTrue(view.handle(shifted, sent::writeBytes));
+            assertEquals(2, links.size());
+            assertEquals(new TerminalLink("界go", "app:99", 2, 0, KeyModifiers.SHIFT, false), links.getLast());
         }
     }
 
