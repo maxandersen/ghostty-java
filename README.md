@@ -121,6 +121,21 @@ Press **p** to watch the app's progress reports drive the inspector's meter. Use
 
 Run `jbang Inspector.java` alone to inspect your shell. Try `cd /tmp`, `false` and `vim`, or click a cell to see its colors and link target. [More demo commands](docs/tamboui.md#playground-and-inspector).
 
+### One session, three views
+
+[MultiView](examples/src/main/examples/MultiView.java) opens one shell in your terminal, a Swing window and a JavaFX window. Type in any view. Close both windows, detach the terminal view, then reattach: the same process, screen and scrollback are still there.
+
+After the [local build](#try-it), run on a desktop with at least 80×25 cells in the host terminal:
+
+```sh
+cd examples/src/main/examples
+jbang MultiView.java
+# Or watch the same animation in all three views:
+jbang MultiView.java --kitty jbang Shootout.java --kitty
+```
+
+In the host terminal, click the top bar or press **F1** (TamboUI), **F2** (Swing) or **F3** (JavaFX) to toggle each view. **Ctrl+]** ends the session. The grid stays at 80×24 so the views don't fight over the PTY size. Omit the first `--kitty` if your host doesn't support Kitty graphics.
+
 ### JavaFX output view
 
 ![JavaFX playback showing ANSI colors, Unicode and text styles](docs/terminal.png)

@@ -34,6 +34,12 @@ Omit the command for the default shell. Attach a view to `session.terminal()`, p
 
 Close views before closing the session. Dispatch cleanup to the host thread, not an I/O callback. On macOS and Linux, enable [native access](../README.md#install) for `dk.xam.ghostty.pty` for PTY pixel sizes and `session.foregroundProcess()`. This returns the **local foreground process group leader**, if available. During SSH that might be `ssh`, not the remote program.
 
+### Attaching more than one view
+
+[MultiView.java](../examples/src/main/examples/MultiView.java) keeps the session alive even with no views attached. Each attachment creates a new view on its toolkit thread, using the same `session.terminal()`. Closing the view releases only its render state. The host fans out output notifications and closes the session when the child exits or the user quits.
+
+All views share the grid, scroll position and selection. MultiView uses a fixed grid, lets Swing supply pixel measurements, disables JavaFX auto-resizing and clips the TamboUI view to the available space. Keyboard input works in all three; mouse input goes through Swing or TamboUI.
+
 ## Shell integration
 
 `PtySession` defaults to `ShellIntegration.AUTO`. On Unix it loads [Ghostty's own scripts](pty/src/main/resources/shell-integration/) for interactive Bash, Zsh and Fish. There's no Ghostty app dependency, runtime download or dotfile edit. The scripts live in a private temporary directory until the session closes.
