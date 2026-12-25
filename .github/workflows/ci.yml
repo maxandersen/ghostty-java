@@ -2,9 +2,14 @@ name: ci
 
 on:
   push:
+    branches: ['**']
   pull_request:
   workflow_dispatch:
     inputs:
+      native_release:
+        description: Assemble and attest native release candidates without publishing
+        type: boolean
+        default: false
       publish_snapshots:
         description: Publish Maven snapshots to GitHub Packages (main only)
         type: boolean
@@ -14,7 +19,36 @@ permissions:
   contents: read
 
 jobs:
+  prebuilt:
+    if: ${{ !inputs.native_release }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel, ubuntu-24.04, ubuntu-24.04-arm, windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@v6
+        with:
+          distribution: ${{ matrix.os == 'windows-11-arm' && 'microsoft' || 'zulu' }}
+          java-version: '25'
+      - name: Test the public release without Zig
+        if: matrix.os != 'windows-11-arm'
+        shell: bash
+        run: |
+          ./gradlew build smoke
+          ./gradlew --offline smoke
+      - name: Test without JavaFX on Windows ARM64
+        if: matrix.os == 'windows-11-arm'
+        shell: pwsh
+        run: |
+          .\gradlew.bat build
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          .\gradlew.bat --offline test
+
   native-and-test:
+    if: github.event_name == 'workflow_dispatch' && inputs.native_release
     strategy:
       fail-fast: false
       matrix:
@@ -27,7 +61,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
-        with: { distribution: temurin, java-version: '25' }
+        with: { distribution: zulu, java-version: '25' }
       - &install-minisign
         name: Install minisign
         run: |
@@ -91,7 +125,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-2025,   windows: windows-x86_64,  distribution: temurin,   arch: x64 }
+          - { os: windows-2025,   windows: windows-x86_64,  distribution: zulu,   arch: x64 }
           - { os: windows-11-arm, windows: windows-aarch64, distribution: microsoft, arch: aarch64 }
     runs-on: ${{ matrix.os }}
     steps:
@@ -124,38 +158,58 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { os: macos-15,     jextract: macos-aarch64 }
-          - { os: ubuntu-24.04, jextract: linux-x64 }
+        os: [macos-15, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
-        with: { distribution: temurin, java-version: '25' }
+        with: { distribution: zulu, java-version: '25' }
       - *install-minisign
-      - name: Install Zig (pinned sha256 + minisign, no third-party action)
-        run: |
-          zig_bin=$(REQUIRE_SIGNATURE=1 scripts/install-zig.sh)
-          dirname "$zig_bin" >> "$GITHUB_PATH"
-      - name: Fetch jextract (pinned, checksum-verified)
-        run: |
-          url=$(grep '^jextract.url.${{ matrix.jextract }}=' third_party/ghostty.properties | cut -d= -f2-)
-          curl -sSLo jx.tgz "$url"
-          echo "$(curl -sSL "$url.sha256")  jx.tgz" | shasum -a 256 -c -
-          mkdir -p .tools && tar xzf jx.tgz -C .tools
-          xattr -dr com.apple.quarantine .tools 2>/dev/null || true
       - run: REQUIRE_SIGNATURE=1 scripts/pin-upstream.sh
-      - run: scripts/build-native.sh
       - name: Check bundled shell scripts against the pinned source
         run: |
           scripts/update-shell-integration.sh
           git diff --exit-code -- terminal/pty/src/main/resources
-      - name: Regenerate bindings and diff; check every declared function is exported
-        run: scripts/check-abi.sh
+      - name: Regenerate bindings and check released exports
+        if: ${{ !inputs.native_release }}
+        run: ./gradlew checkAbi
+      - name: Test explicit source builds and check exports
+        if: inputs.native_release
+        run: |
+          ./gradlew -PbuildNatives build smoke checkAbi
+          ./gradlew --offline -PbuildNatives smoke
+
+  native-release:
+    if: github.event_name == 'workflow_dispatch' && inputs.native_release
+    needs: [native-and-test, windows, bindings-up-to-date]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - *install-minisign
+      - run: REQUIRE_SIGNATURE=1 scripts/pin-upstream.sh
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: natives-*
+          path: artifacts
+      - run: scripts/package-natives.sh
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: 'native-release/*'
+          create-storage-record: false
+      - uses: actions/upload-artifact@v7
+        with:
+          name: native-release
+          path: native-release/
+          if-no-files-found: error
 
   publish-snapshots:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_snapshots
-    needs: [native-and-test, windows, bindings-up-to-date]
+    needs: [prebuilt, bindings-up-to-date]
     runs-on: ubuntu-24.04
     concurrency: github-packages-snapshots
     permissions:
@@ -165,19 +219,12 @@ jobs:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
       - uses: actions/setup-java@v6
-        with: { distribution: temurin, java-version: '25' }
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: natives-*
-          path: artifacts
-      - name: Assemble one snapshot from the six tested native builds
+        with: { distribution: zulu, java-version: '25' }
+      - name: Assemble one snapshot from the six verified release assets
         run: |
           platforms=({osx,linux,windows}-{x86_64,aarch64})
-          mkdir -p native-build
-          for platform in "${platforms[@]}"; do
-            mv "artifacts/natives-$platform" "native-build/$platform"
-            (cd "native-build/$platform" && sha256sum -c -- *.sha256)
-          done
+          ./gradlew -PallNatives stageNatives
+          cp -R core/natives/build/staged native-build
           repo="$PWD/target/staging-deploy"
           mvn -B -Prelease -pl '!examples' \
             -DaltSnapshotDeploymentRepository="snapshots::file://$repo" clean deploy

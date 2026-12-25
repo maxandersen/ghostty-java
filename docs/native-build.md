@@ -1,5 +1,58 @@
 # Building the native library
 
+## Gradle
+
+The default build resolves only the host ZIP from the public GitHub Release named in [natives.properties](../third_party/natives.properties). No Zig, jextract or GitHub credentials are required. Gradle checks the archive SHA-256 before unpacking it. The Java loader separately checks the library's bundled checksum. A missing or corrupt ZIP stops the build.
+
+To use a mirror, put the original ZIPs under `<root>/<release>/` and set `-PnativeRepository=/path/to/root` or use `.ghostty-dist/releases/` as the root. Mirrored ZIPs must match the same pinned hashes.
+
+```sh
+./gradlew build smoke                           # prebuilt host library
+./gradlew --offline build                       # after warming the cache
+./gradlew -PallNatives publishToMavenLocal       # combined JAR and six classifiers
+./gradlew -PbuildNatives build smoke            # compile and use the host library
+./gradlew buildNatives -PtargetClassifier=windows-x86_64
+./gradlew buildNatives -PzigExecutable=/path/to/zig
+./gradlew buildNatives -PghosttySource=../ghostty
+```
+
+`buildNatives` writes to `core/natives/build/from-source/<classifier>/`. Pass `-PbuildNatives` on **each** Gradle invocation that should consume that output. Don't run host tests against cross-built libraries. `-PghosttySource` is for development with a local checkout, which may fetch its own dependencies. It isn't the pinned offline release build.
+
+[Komple](https://github.com/manriif/komple) installs the pinned Zig in `.komple/` and verifies the Zig signature. Gradle also checks the pinned SHA-256 before extraction. It verifies both Ghostty archives against [ghostty.properties](../third_party/ghostty.properties) and compiles with `--system` and private caches. On macOS the upstream build uses Apple command line tools. The Maven release workflow independently checks upstream Minisign signatures.
+
+Maintainers on macOS and Linux can run `./gradlew checkAbi` (add `-PbuildNatives` to check a source build) or `./gradlew generateBindings` to update the committed Java sources. These tasks provision checksum-pinned jextract and invoke the existing Bash scripts. Normal builds use the checked-in bindings.
+
+## Native releases
+
+[These unofficial builds](https://github.com/maxandersen/ghostty-java/releases/tag/libghostty-vt-1.0.1-build.1) are independent of Java versions. Each `libghostty-vt-<version>-<classifier>.zip` contains the unmodified upstream C API headers in `include/`, a shared library and its checksum in `lib/`, build metadata, and license notices. No JNI or Java runtime is required. The Java JARs omit the headers.
+
+For FFI, load the library by path. When linking a C executable against the library, configure the runtime library path and provide the major-version name expected by the dynamic loader. From the extracted directory:
+
+```sh
+ln -s libghostty-vt.so lib/libghostty-vt.so.1          # Linux
+ln -s libghostty-vt.dylib lib/libghostty-vt.1.dylib    # macOS
+```
+
+For maintainers:
+
+1. Check the upstream and Zig pins, [dependency manifest and license texts](../third_party/libghostty-vt/) before each upgrade. Compare with the verified source and dependency archives. Packaging rejects a changed upstream manifest.
+2. Run **ci → Run workflow → Assemble and attest native release candidates** on the reviewed commit. Leave snapshot publishing off. The source jobs test on both architectures of macOS, Linux and Windows, including a Rocky Linux 8 smoke test. They produce one `native-release` artifact, not a public release.
+3. Download that artifact from the successful run into a new directory. Check all six ZIPs against `SHA256SUMS` and verify their attestations against the expected source commit. For example, from the repository root:
+
+```sh
+gh run download "$RUN_ID" -n native-release -D native-release
+(cd native-release && sha256sum -c SHA256SUMS)
+for file in native-release/*; do
+  gh attestation verify "$file" -R maxandersen/ghostty-java --source-digest "$COMMIT" \
+    --signer-workflow maxandersen/ghostty-java/.github/workflows/ci.yml
+done
+```
+
+4. Publish those files unchanged using a new GitHub release tagged `libghostty-vt-<version>-build.<n>` at the tested commit, with `--latest=false`. Never replace assets under an existing tag. Increment the build number for packaging or toolchain changes.
+5. Update [natives.properties](../third_party/natives.properties) with the tag and the six archive hashes. Check a fresh `./gradlew -PallNatives build smoke` without a local mirror. Regular builds never resolve a floating release.
+
+## Maven and shell scripts
+
 Toolchain: Zig **0.17.x** (`minimum_zig_version = 0.17.0` at the pin; 0.17.1 used), curl, bash,
 optionally `minisign`. Nothing is downloaded at Java runtime, and with the default (tarball)
 source mode nothing is downloaded during the native build either.
@@ -56,9 +109,7 @@ mvn verify
 * Build flags: `zig build --system <deps> -Doptimize=ReleaseFast -Dstrip=true -Dcpu=baseline`.
   `-Dcpu=baseline` keeps host-specific CPU features out of Linux builds (on macOS Ghostty's build
   already forces a generic CPU, so the flag doesn't change the macOS binary).
-* `-Dstrip=true` makes builds **bit-reproducible**: without it the Mach-O debug map embeds absolute
-  `.zig-cache` paths and archive mtimes (two clean builds differed in 281 bytes). With it, two clean
-  osx-aarch64 builds produced the same SHA-256.
+* `-Dstrip=true` removes the Mach-O debug map with its local paths and archive timestamps. Builds with different SDKs can still have different hashes.
 * Each staged binary gets `<lib>.sha256` (checked by the loader before `dlopen`) and
   `ghostty-vt-native.properties` (commit, tag, zig version, flags).
 * jextract: `25+2-4` from <https://jdk.java.net/jextract/> (verify the published `.sha256`). Put it

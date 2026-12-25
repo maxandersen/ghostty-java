@@ -58,12 +58,13 @@ class KittyImagesTest {
             t.write("\033[38;2;0;0;42;58;2;0;0;7m\033[2;2H" + marker + "\u0305\u0305" + marker
                     + "\033[3;2H" + marker + "\u030d\u0305" + marker + "\033[0m");
             renderer.paint(g);
-            assertEquals(0xffff0000, image.getRGB(2 * w, h));
-            assertEquals(0xff0000ff, image.getRGB(2 * w, 2 * h));
+            // Ghostty centers the image; font metrics can leave padding at row edges.
+            assertEquals(0xffff0000, image.getRGB(2 * w, h + h / 2));
+            assertEquals(0xff0000ff, image.getRGB(2 * w, 2 * h + h / 2));
             t.write("\033[S");
             renderer.paint(g);
-            assertEquals(0xff0000ff, image.getRGB(2 * w, h));
-            assertEquals(image.getRGB(0, 0), image.getRGB(2 * w, 2 * h));
+            assertEquals(0xff0000ff, image.getRGB(2 * w, h + h / 2));
+            assertEquals(image.getRGB(0, 0), image.getRGB(2 * w, 2 * h + h / 2));
         } finally {
             g.dispose();
         }

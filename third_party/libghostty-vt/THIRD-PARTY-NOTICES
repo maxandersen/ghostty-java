@@ -1,0 +1,22 @@
+Unofficial libghostty-vt 1.0.1 builds by ghostty-java. Not affiliated with or
+endorsed by Ghostty. Upstream: https://github.com/ghostty-org/ghostty/tree/vt-1.0.1
+
+Ghostty's MIT license is in LICENSE. The upstream source archive lists its
+build and linked dependencies in deps/libghostty-vt-third-party.json, copied
+here unchanged. We use the following licenses for the linked dependencies:
+
+  highway       BSD-3-Clause    licenses/highway-BSD3
+  simdutf       MIT             licenses/simdutf-MIT
+  translate_c   MIT             licenses/translate_c-MIT
+  uucode        MIT             licenses/uucode-MIT
+                Unicode-3.0     licenses/LICENSE_unicode
+                UTF-8 decoder   licenses/LICENSE_Bjoern_Hoehrmann
+  wuffs         MIT             licenses/wuffs-MIT
+
+The uucode package omits its two supplemental license files. They come from
+https://github.com/jacobsandlund/uucode/tree/1fb73433bba5d93366c57f23ff2e9d7939746500/licenses
+The remaining dependency notices are from the pinned Ghostty source (simdutf)
+and dependency archives. aro is a build tool, not linked into the library.
+
+Toolchain notices from Zig 0.17.1: licenses/zig-MIT, licenses/LLVM.txt
+(libc++ and LLVM runtime), licenses/mingw-COPYING (Windows).

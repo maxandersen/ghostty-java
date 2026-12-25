@@ -32,7 +32,7 @@ The [core](core/) contains two Java modules and a native library package:
 
 ### Try it with JBang
 
-The snapshots aren't on Maven Central yet. [Build once with Maven](#try-it), then run these [JBang](https://www.jbang.dev/) commands from the repository root.
+The snapshots aren't on Maven Central yet. [Build once locally](#try-it), then run these [JBang](https://www.jbang.dev/) commands from the repository root.
 Each file in [examples](examples/src/main/examples/) runs on its own. For a quick native library check, run `jbang examples/src/main/examples/Smoke.java`.
 
 ```sh
@@ -201,6 +201,22 @@ inside a pane. For another compatible terminal, start the demo with
 [`--kitty`](docs/tamboui.md#kitty-graphics).
 
 ## Try it
+
+### Gradle wrapper (preview)
+
+With JDK 25, run these from the repository root (`gradlew.bat` on Windows):
+
+```sh
+./gradlew build smoke
+./gradlew publishToMavenLocal
+jbang examples/src/main/examples/Smoke.java
+```
+
+Gradle downloads a checksum-pinned [native release](docs/native-build.md#native-releases) for your machine. No Zig or GitHub credentials required. To compile from verified sources instead, run `./gradlew -PbuildNatives build smoke publishToMavenLocal`. This provisions Zig. On macOS install Xcode Command Line Tools first. There's no automatic fallback to compilation or runtime download.
+
+On Windows ARM64, run `gradlew.bat build` without `smoke`. The build omits JavaFX and the examples because OpenJFX doesn't support that platform. For just the headless core use `./gradlew :ghostty-vt:build`. See [native builds](docs/native-build.md#gradle) for the offline cache, local mirrors and cross-compilation.
+
+### Maven
 
 On macOS or Linux, start with JDK 25+, Maven, Bash and curl.
 The scripts install Zig locally and build the native library for your machine.

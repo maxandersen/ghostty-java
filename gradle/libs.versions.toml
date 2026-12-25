@@ -1,0 +1,19 @@
+[plugins]
+komple = { id = "io.github.manriif.komple", version.ref = "komple" }
+zig = { id = "io.github.manriif.komple-tool-zig", version.ref = "komple" }
+jextract = { id = "io.github.manriif.komple-tool-jextract", version.ref = "komple" }
+javafx = { id = "org.openjfx.javafxplugin", version = "0.1.0" }
+
+[versions]
+komple = "0.0.10"
+javafx = "27"
+tamboui = "0.7.0"
+
+[libraries]
+gson = "com.google.code.gson:gson:2.13.2"
+junit-bom = "org.junit:junit-bom:5.13.4"
+pty4j = "org.jetbrains.pty4j:pty4j:0.13.12"
+slf4j-nop = "org.slf4j:slf4j-nop:2.0.13"
+tamboui-tui = { module = "dev.tamboui:tamboui-tui", version.ref = "tamboui" }
+tamboui-toolkit = { module = "dev.tamboui:tamboui-toolkit", version.ref = "tamboui" }
+tamboui-jline3 = { module = "dev.tamboui:tamboui-jline3-backend", version.ref = "tamboui" }

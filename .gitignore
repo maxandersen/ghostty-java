@@ -1,6 +1,11 @@
 target/
+.gradle/
+.komple/
+.kotlin/
+build/
 .ghostty-src/
 native-build/
+native-release/
 .tools/
 *.iml
 .idea/

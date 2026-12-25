@@ -25,7 +25,7 @@ else
   echo "FAIL: generated bindings differ from a fresh generation:"; head -50 "$TMP/diff.txt"; status=1
 fi
 
-LIB="$ROOT/native-build/$(platform_classifier)/$(native_lib_name)"
+LIB="${STAGE_DIR:-$ROOT/native-build}/$(platform_classifier)/$(native_lib_name)"
 if [[ -f "$LIB" ]]; then
   # Declarations: every GHOSTTY_API function outside wasm.h (wasm-only symbols).
   find "$GHOSTTY_SRC/include/ghostty" -name '*.h' ! -name wasm.h -print0 | xargs -0 cat \
