@@ -185,6 +185,7 @@ public final class MultiView {
         var stage = new Stage();
         var view = new dk.xam.ghostty.javafx.TerminalView(session.terminal());
         view.setAutoResize(false);
+        view.setMouseTarget(session::send);
         var keys = new TerminalKeys(session.terminal().input());
         view.setFocusTraversable(true);
         view.focusedProperty().addListener((_, _, focused) -> { if (!focused) keys.reset(); });

@@ -25,7 +25,7 @@ public final class TerminalMouse {
     private Timeline autoscroll;
     private int direction, dragColumn;
     private final EnumSet<MouseButton> pressed = EnumSet.noneOf(MouseButton.class);
-    private int width, height, cellWidth, cellHeight;
+    private int width, height, cellWidth, cellHeight, reportWidth, reportHeight;
     private double left, top;
 
     void origin(double left, double top) {
@@ -43,8 +43,18 @@ public final class TerminalMouse {
     }
 
     void resize(int width, int height, int cellWidth, int cellHeight) {
+        resize(width, height, cellWidth, cellHeight, cellWidth, cellHeight);
+    }
+
+    void resize(int width, int height, int cellWidth, int cellHeight, int reportWidth, int reportHeight) {
+        if (this.width == width && this.height == height && this.cellWidth == cellWidth
+                && this.cellHeight == cellHeight && this.reportWidth == reportWidth && this.reportHeight == reportHeight)
+            return;
         stopScrolling();
-        terminal.input().setMouseGeometry(width, height, cellWidth, cellHeight);
+        terminal.input().setMouseGeometry(width / cellWidth * reportWidth, height / cellHeight * reportHeight,
+                reportWidth, reportHeight);
+        this.reportWidth = reportWidth;
+        this.reportHeight = reportHeight;
         this.width = width;
         this.height = height;
         this.cellWidth = cellWidth;
@@ -202,7 +212,8 @@ public final class TerminalMouse {
 
     private byte[] encode(MouseAction action, int button, int mods, double x, double y) {
         return terminal.input().encodeMouse(new TerminalInput.MouseEvent(action, button, mods,
-                (float) Math.clamp(x, 0, width - 1), (float) Math.clamp(y, 0, height - 1)));
+                (float) Math.clamp(x * reportWidth / cellWidth, 0, width / cellWidth * reportWidth - 1),
+                (float) Math.clamp(y * reportHeight / cellHeight, 0, height / cellHeight * reportHeight - 1)));
     }
 
     private static int modifiers(boolean shift, boolean ctrl, boolean alt, boolean meta) {

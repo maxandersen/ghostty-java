@@ -221,7 +221,9 @@ scheduling are not supported.
 
 ## Mouse input
 
-Use `view.mouse()` on the FX thread. It uses the grid from the last `view.refresh()`.
+For standard PTY input, call `view.setMouseTarget(session::send)` on the FX thread. This forwards clicks, motion, drags and scrolling, reserving Shift for local selection and history. Pass `null` to disable it. With `setAutoResize(false)`, reports use the shared terminal’s cell dimensions when available.
+
+For custom handlers use `view.mouse()` instead. It uses the grid from the last `view.refresh()`.
 Initialize it before forwarding application output. With a PTY writer registered,
 CSI 16 t then reports JavaFX cell dimensions in the same logical pixels as SGR 1016
 mouse coordinates. Without mouse geometry, size replies use the cell size from resize.

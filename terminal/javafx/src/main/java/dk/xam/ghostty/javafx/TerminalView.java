@@ -21,8 +21,12 @@ import javafx.css.CssMetaData;
 import javafx.css.SimpleStyleableDoubleProperty;
 import javafx.css.Styleable;
 import javafx.css.StyleablePropertyFactory;
+import javafx.event.EventHandler;
 import javafx.geometry.VPos;
 import javafx.scene.input.Clipboard;
+import javafx.scene.input.InputEvent;
+import javafx.scene.input.MouseEvent;
+import javafx.scene.input.ScrollEvent;
 import javafx.scene.Group;
 import javafx.scene.layout.Region;
 import javafx.scene.canvas.Canvas;
@@ -105,6 +109,7 @@ public final class TerminalView extends Region implements AutoCloseable {
     public void setAutoResize(boolean enabled) {
         if (autoResize == enabled) return;
         autoResize = enabled;
+        if (mouse != null) resizeMouse();
         fitted = null;
         requestLayout();
     }
@@ -177,6 +182,7 @@ public final class TerminalView extends Region implements AutoCloseable {
     private final RenderState state;
     private final GhosttyTerminal terminal;
     private TerminalMouse mouse;
+    private Consumer<byte[]> mouseTarget;
     private TerminalLinks links;
     private AnimationTimer retry;
     private EmojiRenderer emoji;
@@ -340,12 +346,56 @@ public final class TerminalView extends Region implements AutoCloseable {
         return links;
     }
 
+    /** Forward application mouse reports, reserving Shift for local selection and history. Null disables forwarding. */
+    public void setMouseTarget(Consumer<byte[]> send) {
+        if (mouse != null) mouse.reset();
+        if (mouseTarget == null && send != null) {
+            mouse();
+            addEventHandler(MouseEvent.ANY, forwardPointer);
+            addEventHandler(ScrollEvent.SCROLL, forwardScroll);
+        } else if (mouseTarget != null && send == null) {
+            removeEventHandler(MouseEvent.ANY, forwardPointer);
+            removeEventHandler(ScrollEvent.SCROLL, forwardScroll);
+        }
+        mouseTarget = send;
+    }
+
+    private final EventHandler<MouseEvent> forwardPointer = event -> {
+        if (event.isConsumed()) return;
+        var bytes = mouse.encode(event, event.isShiftDown());
+        if (bytes == null && mouse.select(event)) {
+            refresh();
+            event.consume();
+        } else forward(event, bytes);
+    };
+
+    private final EventHandler<ScrollEvent> forwardScroll = event -> {
+        var bytes = mouse.encode(event, event.isShiftDown());
+        if (bytes != null && bytes.length == 0) refresh();
+        forward(event, bytes);
+    };
+
+    private void forward(InputEvent event, byte[] bytes) {
+        if (bytes == null) return;
+        if (bytes.length > 0) mouseTarget.accept(bytes);
+        event.consume();
+    }
+
+    private void resizeMouse() {
+        // A fixed view scales Kitty images to its own font. Map clicks back to the shared grid.
+        int cw = autoResize || position == null ? 0 : state.cellWidthPx();
+        int ch = autoResize || position == null ? 0 : state.cellHeightPx();
+        mouse.resize((int) canvas.getWidth(), (int) canvas.getHeight(), (int) width, (int) height,
+                cw > 0 ? cw : (int) width, ch > 0 ? ch : (int) height);
+    }
+
     /** Lazily enable mouse encoding for hosts that forward pointer events. */
     public TerminalMouse mouse() {
         if (mouse == null) {
             mouse = new TerminalMouse(terminal, this::refresh);
             mouse.origin(grid.getLayoutX(), grid.getLayoutY());
-            mouse.resize((int) canvas.getWidth(), (int) canvas.getHeight(), (int) width, (int) height);
+            resizeMouse();
+            focusedProperty().addListener((_, _, focused) -> { if (!focused) mouse.reset(); });
         }
         return mouse;
     }
@@ -401,8 +451,8 @@ public final class TerminalView extends Region implements AutoCloseable {
             requestLayout();
             canvas.setWidth(w);
             canvas.setHeight(h);
-            if (mouse != null) mouse.resize((int) w, (int) h, (int) width, (int) height);
         }
+        if (mouse != null) resizeMouse();
         if (repaintAll) {
             repaintAll = false;
             blinkingRows.clear();
@@ -723,7 +773,7 @@ public final class TerminalView extends Region implements AutoCloseable {
         stopRetry();
         stopBlink();
         position = null;
-        if (mouse != null) mouse.reset();
+        setMouseTarget(null);
         if (links != null) links.close();
         pasteTarget = null;
         pasteHandler = null;
