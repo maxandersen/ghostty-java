@@ -50,6 +50,7 @@ public final class TerminalView extends JComponent implements AutoCloseable {
     private Cursor lastCursor;
     private boolean blinkOff, painted;
     private Consumer<TerminalLink> onLink;
+    private final Timer retryFrame = new Timer(1000, e -> repaint());
     private final Timer blink = new Timer(500, e -> {
         blinkOff = !blinkOff;
         repaint();
@@ -72,6 +73,7 @@ public final class TerminalView extends JComponent implements AutoCloseable {
 
     TerminalView(GhosttyTerminal terminal, PtyWriter send, BiConsumer<Integer, Integer> resize,
                  Font font, Supplier<Clipboard> clipboard) {
+        retryFrame.setRepeats(false);
         this.clipboard = clipboard;
         this.terminal = terminal;
         this.send = send;
@@ -123,7 +125,11 @@ public final class TerminalView extends JComponent implements AutoCloseable {
         g.setColor(getBackground());
         g.fillRect(0, 0, getWidth(), getHeight());
         if (state.isClosed()) return;
-        renderer.paint((Graphics2D) g, blinkOff ? lastCursor : null);
+        if (!renderer.paint((Graphics2D) g, blinkOff ? lastCursor : null)) {
+            retryFrame.start(); // Retry a stalled DEC 2026 frame even if the PTY goes silent.
+            return;
+        }
+        retryFrame.stop();
         painted = true;
         var cursor = state.cursor();
         if (!isShowing() || !isFocusOwner() || !cursor.visible() || !cursor.inViewport() || !cursor.blinking()) {
@@ -286,6 +292,7 @@ public final class TerminalView extends JComponent implements AutoCloseable {
     /** Releases only this view's resources, never the caller's terminal. */
     @Override public void close() {
         stopBlink();
+        retryFrame.stop();
         onLink = null;
         mouse.close();
         renderer.invalidate();
