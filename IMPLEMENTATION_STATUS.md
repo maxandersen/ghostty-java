@@ -165,7 +165,7 @@ The first CI runs found three real problems, all fixed:
 |---|---|
 | Windows CI | Windows 11 on Arm: both native Arm64 and emulated x64 passed 71 tests + classifier smoke (Unix fake-library test skipped). Hosted jobs added, not yet run. |
 | Maven Central release | groupId `dk.xam.ghostty` chosen; the `dk.xam` namespace must be verified on Central (DNS TXT on xam.dk); signing/staging setup not done (`-Prelease` only attaches sources + javadoc). |
-| License review for redistributed binaries | Statically linked third-party code (simdutf, wuffs, highway, …) fetched by the Zig build needs a NOTICE review before publishing `ghostty-vt-natives`. |
+| Native license updates | Review `third_party/libghostty-vt/` against the upstream manifest and toolchain on every upgrade. Native release packaging rejects manifest drift. |
 | macOS notarization | Binaries are ad-hoc linker-signed only. |
 | Facade coverage of remaining callbacks | clipboard read/write (OSC 52), enquiry, XTVERSION, size/color-scheme/device-attribute queries, notifications, render hold — available via raw bindings only. |
 | Facade coverage of other subsystems | general formatting, selection gesture handles, snapshot/restore, OSC/SGR parsers, tracked grid refs, overscan, `vt_write_until`, compression, custom allocator, `sys` logging — raw only. |

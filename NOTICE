@@ -40,7 +40,5 @@ is MIT licensed by Ryan Caloras and contributors (see
 META-INF/bash-preexec-LICENSE). The Fish script is covered by Ghostty's
 MIT license (META-INF/ghostty-LICENSE).
 
-The libghostty-vt build statically links third-party code fetched by its Zig
-build (e.g. simdutf, wuffs, highway). A full license review of those
-dependencies for the redistributed binaries is OUTSTANDING; see
-IMPLEMENTATION_STATUS.md before publishing ghostty-vt-natives.
+For the native distribution, see third_party/libghostty-vt/THIRD-PARTY-NOTICES,
+the upstream dependency manifest and the accompanying license texts.
