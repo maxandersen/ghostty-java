@@ -84,6 +84,7 @@ public final class MultiView {
     private void run(TuiRunner tui, KittyOverlay images) throws Exception {
         long retry = 0;
         while (tui.isRunning() && !session.isFinished()) {
+            if (tuiView != null && tuiView.scrollSelection()) dirty.set(true);
             if (dirty.getAndSet(false) || System.nanoTime() >= retry) {
                 tui.draw(this::draw);
                 if (images != null) {
@@ -110,12 +111,12 @@ public final class MultiView {
                     case F3 -> 3;
                     default -> 0;
                 };
-                case MouseEvent mouse when mouse.y() == 0 && mouse.x() < 3 * BUTTON -> 1 + mouse.x() / BUTTON;
+                case MouseEvent mouse when mouse.isPress() && mouse.isLeftButton()
+                        && mouse.y() == 0 && mouse.x() < 3 * BUTTON -> 1 + mouse.x() / BUTTON;
                 default -> 0;
             };
             if (button != 0) {
-                if (event instanceof KeyEvent key && key.isPress()
-                        || event instanceof MouseEvent mouse && mouse.isPress() && mouse.isLeftButton()) toggle(button);
+                if (!(event instanceof KeyEvent key) || key.isPress()) toggle(button);
             } else if (tuiView != null) tuiView.handle(event, session::send);
         }
     }

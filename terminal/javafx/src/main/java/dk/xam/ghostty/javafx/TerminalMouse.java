@@ -1,7 +1,7 @@
 package dk.xam.ghostty.javafx;
 
 import dk.xam.ghostty.vt.GhosttyTerminal;
-import dk.xam.ghostty.vt.Selection;
+import dk.xam.ghostty.terminal.SelectionGesture;
 import dk.xam.ghostty.vt.TerminalInput;
 import dk.xam.ghostty.vt.TerminalInput.MouseAction;
 import javafx.animation.KeyFrame;
@@ -23,7 +23,7 @@ public final class TerminalMouse {
     private final GhosttyTerminal terminal;
     private final Runnable refresh;
     private Timeline autoscroll;
-    private int direction, dragColumn;
+    private final SelectionGesture selection;
     private final EnumSet<MouseButton> pressed = EnumSet.noneOf(MouseButton.class);
     private int width, height, cellWidth, cellHeight, reportWidth, reportHeight;
     private double left, top;
@@ -32,13 +32,13 @@ public final class TerminalMouse {
         this.left = left;
         this.top = top;
     }
-    private boolean selecting, clearOnRelease;
     private byte[] lastMotion;
     private double remainder;
     private boolean reporting;
 
     TerminalMouse(GhosttyTerminal terminal, Runnable refresh) {
         this.terminal = terminal;
+        selection = new SelectionGesture(terminal);
         this.refresh = refresh;
     }
 
@@ -67,7 +67,7 @@ public final class TerminalMouse {
     public void reset() {
         stopScrolling();
         pressed.clear();
-        selecting = false;
+        selection.reset();
         lastMotion = null;
         remainder = 0;
     }
@@ -77,20 +77,8 @@ public final class TerminalMouse {
     }
 
     private void scrollSelection() {
-        if (terminal.isClosed()) {
-            stopScrolling();
-            return;
-        }
-        var history = terminal.scrollback();
-        var bar = history.scrollbar();
-        if (direction < 0 ? bar.offset() == 0 : bar.atBottom()) {
-            stopScrolling();
-            return;
-        }
-        history.scrollBy(direction);
-        int row = direction < 0 ? 0 : height / cellHeight - 1;
-        if (!terminal.selection().extendTo(dragColumn, row)) stopScrolling();
-        refresh.run();
+        if (selection.scroll()) refresh.run();
+        else stopScrolling();
     }
 
     /**
@@ -102,26 +90,15 @@ public final class TerminalMouse {
         var type = event.getEventType();
         if (event.getButton() != MouseButton.PRIMARY
                 && !(type == MouseEvent.MOUSE_DRAGGED && event.isPrimaryButtonDown())) return false;
-        var selection = terminal.selection();
-        int column = Math.clamp((int) (event.getX() - left), 0, width - 1) / cellWidth;
-        int row = Math.clamp((int) (event.getY() - top), 0, height - 1) / cellHeight;
+        double x = event.getX() - left, y = event.getY() - top;
         if (type == MouseEvent.MOUSE_PRESSED) {
             stopScrolling();
-            var unit = switch (event.getClickCount()) {
-                case 2 -> Selection.Unit.WORD;
-                case 3 -> Selection.Unit.LINE;
-                default -> Selection.Unit.CELL;
-            };
-            selection.start(column, row, unit);
-            selecting = true;
-            clearOnRelease = unit == Selection.Unit.CELL;
-        } else if (selecting && type == MouseEvent.MOUSE_DRAGGED) {
-            clearOnRelease = false;
-            direction = event.getY() < top ? -1 : event.getY() - top >= height ? 1 : 0;
-            if (!selection.extendTo(column, row) || direction == 0) {
+            selection.press(Math.clamp((int) x, 0, width - 1) / cellWidth,
+                    Math.clamp((int) y, 0, height - 1) / cellHeight, event.getClickCount());
+        } else if (selection.active() && type == MouseEvent.MOUSE_DRAGGED) {
+            if (!selection.drag((int) Math.floor(x / cellWidth), (int) Math.floor(y / cellHeight))) {
                 stopScrolling();
             } else {
-                dragColumn = column;
                 // Drag events stop when the pointer rests outside the viewport.
                 if (autoscroll == null) {
                     autoscroll = new Timeline(new KeyFrame(Duration.millis(60), _ -> scrollSelection()));
@@ -129,10 +106,9 @@ public final class TerminalMouse {
                 }
                 autoscroll.play();
             }
-        } else if (selecting && type == MouseEvent.MOUSE_RELEASED) {
+        } else if (selection.active() && type == MouseEvent.MOUSE_RELEASED) {
             stopScrolling();
-            selecting = false;
-            if (clearOnRelease) selection.clear();
+            selection.release();
         } else return false;
         return true;
     }

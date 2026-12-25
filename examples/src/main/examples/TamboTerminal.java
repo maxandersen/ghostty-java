@@ -20,6 +20,7 @@ import dev.tamboui.tui.TuiConfig;
 import dev.tamboui.tui.TuiRunner;
 import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.tui.event.MouseEvent;
+import dev.tamboui.tui.event.MouseEventKind;
 import dev.tamboui.tui.event.PasteEvent;
 import dev.tamboui.tui.event.ResizeEvent;
 import dk.xam.ghostty.pty.PtySession;
@@ -82,6 +83,7 @@ public class TamboTerminal {
                     if (pane.finished()) remove(pane);
                 }
                 if (panes.isEmpty()) break;
+                if (active.view.scrollSelection()) repaint.set(true);
                 if (repaint.getAndSet(false) || panes.stream().anyMatch(p -> p.terminal.mode(TerminalMode.SYNCHRONIZED_OUTPUT))) {
                     tui.draw(this::draw);
                     if (kitty != null) {
@@ -117,6 +119,10 @@ public class TamboTerminal {
                 } else if (event instanceof KeyEvent key && shortcut(key)) {
                     repaint.set(true);
                 } else if (event instanceof MouseEvent mouse) {
+                    if (mouse.kind() == MouseEventKind.DRAG || mouse.isRelease()) {
+                        if (active.view.handle(mouse, active::send)) repaint.set(true);
+                        continue;
+                    }
                     for (Pane pane : panes) {
                         if (!pane.bounds.contains(mouse.x(), mouse.y())) continue;
                         if (mouse.isPress()) focus(pane);
@@ -277,6 +283,7 @@ public class TamboTerminal {
         }
 
         void focus(boolean gained) {
+            if (!gained) view.resetMouse();
             byte[] bytes = terminal.input().encodeFocus(gained);
             if (bytes.length > 0) send(bytes);
         }

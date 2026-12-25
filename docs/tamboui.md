@@ -103,8 +103,12 @@ Use `exit` for a normal shell exit. The neighboring pane expands into the freed
 space. Other sessions keep running while zoomed or hidden. The demo ends when
 the last pane closes. There is no detach or persistence after the demo exits.
 
-The wheel scrolls history unless the child requests mouse reports. Hold Shift
-to prefer history if your outer terminal forwards modified wheel events.
+Drag to select text, double-click a word or triple-click a line. Click once to
+clear the selection. Drag above or below the pane to scroll through history.
+Selection does not write to the clipboard.
+
+The wheel scrolls history. If the child requests mouse reports, hold Shift for
+local selection or scrolling, provided the outer terminal forwards those events.
 
 Use the outer terminal's paste shortcut. Ordinary text goes straight to the
 focused pane. If libghostty flags a paste as unsafe (even a single trailing
@@ -227,7 +231,15 @@ paints the visible cells, even into a fresh buffer. During synchronized output
 timeout, or call `view.finishOutput()` at EOF before the last draw.
 
 Render, route events and close the widget on the UI thread. Closing it releases
-the render state, not the terminal or transport. Use one active renderer per terminal.
+the render state, not the terminal or transport. Each attached view needs its
+own render state. Selection and scrollback are shared.
+
+For a standalone `TerminalWidget`, route drags and releases to the widget where
+the press started, even outside its bounds. Call `view.scrollSelection()` on UI
+ticks and redraw when it returns true. Call `view.resetMouse()` on focus loss.
+`TerminalElement` handles local drags through Toolkit's drag handler, which
+does not supply modifiers in TamboUI 0.7. Use the widget directly for Shift-drag
+selection in mouse-reporting applications.
 
 Text, wide cells, colors, selection and common SGR modifiers are supported.
 The outer terminal controls glyph widths and blink. Underline variants become

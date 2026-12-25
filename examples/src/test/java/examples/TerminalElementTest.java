@@ -2,9 +2,15 @@ package examples;
 
 import dev.tamboui.buffer.Buffer;
 import dev.tamboui.layout.Rect;
+import dev.tamboui.style.Modifier;
 import dev.tamboui.terminal.Frame;
+import dev.tamboui.toolkit.element.ElementRegistry;
 import dev.tamboui.toolkit.element.RenderContext;
 import dev.tamboui.toolkit.event.EventResult;
+import dev.tamboui.toolkit.event.EventRouter;
+import dev.tamboui.toolkit.focus.FocusManager;
+import dev.tamboui.tui.event.MouseButton;
+import dev.tamboui.tui.event.MouseEvent;
 import dev.tamboui.tui.event.KeyCode;
 import dev.tamboui.tui.event.KeyEvent;
 import dk.xam.ghostty.tamboui.TerminalElement;
@@ -33,6 +39,15 @@ class TerminalElementTest {
                 Thread.sleep(10);
             }
             child.render(frame, buffer.area(), context);
+            var router = new EventRouter(new FocusManager(), new ElementRegistry());
+            router.registerElement(child, buffer.area());
+            router.route(MouseEvent.press(MouseButton.LEFT, 0, 0));
+            router.route(MouseEvent.drag(MouseButton.LEFT, 3, 0));
+            router.route(MouseEvent.release(MouseButton.LEFT, 3, 0));
+            child.render(frame, buffer.area(), context);
+            assertTrue(buffer.get(3, 0).style().effectiveModifiers().contains(Modifier.REVERSED));
+            assertFalse(buffer.get(4, 0).style().effectiveModifiers().contains(Modifier.REVERSED));
+
             assertEquals(EventResult.UNHANDLED, child.handleKeyEvent(KeyEvent.ofChar('x'), false));
             assertEquals(EventResult.HANDLED, child.handleKeyEvent(KeyEvent.ofChar('y'), true));
             assertEquals(EventResult.HANDLED, child.handleKeyEvent(KeyEvent.ofKey(KeyCode.ENTER), true));

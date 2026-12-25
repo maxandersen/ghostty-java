@@ -3,7 +3,7 @@ package dk.xam.ghostty.swing;
 import dk.xam.ghostty.terminal.TerminalLink;
 import dk.xam.ghostty.vt.GhosttyTerminal;
 import dk.xam.ghostty.vt.PtyWriter;
-import dk.xam.ghostty.vt.Selection;
+import dk.xam.ghostty.terminal.SelectionGesture;
 import dk.xam.ghostty.vt.TerminalInput;
 import dk.xam.ghostty.vt.TerminalInput.MouseAction;
 
@@ -25,13 +25,14 @@ final class TerminalMouse extends MouseAdapter {
     private TerminalLink pressedLink;
     private byte[] lastMotion;
     private double remainder;
-    private boolean reporting, selecting, clearOnRelease;
-    private int direction, dragColumn;
+    private boolean reporting;
+    private final SelectionGesture selection;
     private final Timer autoscroll = new Timer(60, _ -> scrollSelection());
 
     TerminalMouse(TerminalView view, GhosttyTerminal terminal, PtyWriter send, int cellWidth, int cellHeight) {
         this.view = view;
         this.terminal = terminal;
+        selection = new SelectionGesture(terminal);
         this.send = send;
         this.cellWidth = cellWidth;
         this.cellHeight = cellHeight;
@@ -49,7 +50,7 @@ final class TerminalMouse extends MouseAdapter {
 
     void reset() {
         autoscroll.stop();
-        selecting = false;
+        selection.reset();
         pressedLink = null;
         pressed = 0;
         lastMotion = null;
@@ -78,16 +79,9 @@ final class TerminalMouse extends MouseAdapter {
             if (report(e, MouseAction.PRESS, button, 1)) pressed |= getMaskForButton(button);
         } else if (button == BUTTON1) {
             autoscroll.stop();
-            var unit = switch (e.getClickCount()) {
-                case 2 -> Selection.Unit.WORD;
-                case 3 -> Selection.Unit.LINE;
-                default -> Selection.Unit.CELL;
-            };
             pressedLink = e.getClickCount() == 1 && inside(e)
                     ? view.linkAt(e.getX() / cellWidth, e.getY() / cellHeight, modifiers(e)) : null;
-            terminal.selection().start(x(e) / cellWidth, y(e) / cellHeight, unit);
-            selecting = true;
-            clearOnRelease = unit == Selection.Unit.CELL;
+            selection.press(x(e) / cellWidth, y(e) / cellHeight, e.getClickCount());
             e.consume();
             view.repaint();
         }
@@ -96,12 +90,9 @@ final class TerminalMouse extends MouseAdapter {
     // Only the original press decides whether a gesture belongs to the application.
     @Override public void mouseDragged(MouseEvent e) {
         if (ignore(e)) return;
-        if (selecting && (e.getModifiersEx() & BUTTON1_DOWN_MASK) != 0) {
+        if (selection.active() && (e.getModifiersEx() & BUTTON1_DOWN_MASK) != 0) {
             pressedLink = null;
-            clearOnRelease = false;
-            dragColumn = x(e) / cellWidth;
-            direction = e.getY() < 0 ? -1 : e.getY() >= height ? 1 : 0;
-            if (terminal.selection().extendTo(dragColumn, y(e) / cellHeight) && direction != 0)
+            if (selection.drag(Math.floorDiv(e.getX(), cellWidth), Math.floorDiv(e.getY(), cellHeight)))
                 autoscroll.start();
             else autoscroll.stop();
             e.consume();
@@ -117,20 +108,8 @@ final class TerminalMouse extends MouseAdapter {
     }
 
     private void scrollSelection() {
-        if (terminal.isClosed()) {
-            autoscroll.stop();
-            return;
-        }
-        var history = terminal.scrollback();
-        var bar = history.scrollbar();
-        if (direction < 0 ? bar.offset() == 0 : bar.atBottom()) {
-            autoscroll.stop();
-            return;
-        }
-        history.scrollBy(direction);
-        if (!terminal.selection().extendTo(dragColumn, direction < 0 ? 0 : height / cellHeight - 1))
-            autoscroll.stop();
-        view.repaint();
+        if (selection.scroll()) view.repaint();
+        else autoscroll.stop();
     }
 
     @Override public void mouseReleased(MouseEvent e) {
@@ -141,10 +120,9 @@ final class TerminalMouse extends MouseAdapter {
         if ((pressed & mask) != 0) {
             pressed &= ~mask;
             report(e, MouseAction.RELEASE, button, 1);
-        } else if (button == BUTTON1 && selecting) {
+        } else if (button == BUTTON1 && selection.active()) {
             autoscroll.stop();
-            selecting = false;
-            if (clearOnRelease) terminal.selection().clear();
+            selection.release();
             e.consume();
             view.repaint();
             var link = pressedLink;

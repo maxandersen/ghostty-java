@@ -62,7 +62,7 @@ public final class RenderState implements AutoCloseable {
     private MemorySegment cps;         // codepoint storage
 
     long generation;
-    private long gridRevision;
+    private long gridRevision, renderRevision;
     private boolean extraRow;
     private boolean closed;
     private boolean updated;
@@ -140,7 +140,7 @@ public final class RenderState implements AutoCloseable {
             terminal.enter();
             try {
                 if (respectHold && terminal.renderHeld()) return false;
-                if (updated && gridRevision != terminal.capturedRevision) {
+                if (updated && renderRevision != terminal.capturedRevision) {
                     // Another renderer consumed our dirty rows. Changing the overscan request
                     // forces vt 1.0.1 to rebuild the viewport; setting DIRTY_FULL only marks it.
                     GhosttyRenderStateOverscan.above(u64, (short) 0);
@@ -153,7 +153,8 @@ public final class RenderState implements AutoCloseable {
                 generation++; // invalidate views before native memory changes
                 resetCursors();
                 GhosttyException.check(ghostty_render_state_update(state, terminal.handle()), "ghostty_render_state_update");
-                gridRevision = terminal.capturedRevision = terminal.gridRevision;
+                gridRevision = terminal.gridRevision;
+                renderRevision = terminal.capturedRevision = terminal.renderRevision();
             } finally {
                 terminal.exit();
             }

@@ -13,6 +13,7 @@ import dev.tamboui.tui.event.MouseEvent;
 import dev.tamboui.tui.event.MouseEventKind;
 import dev.tamboui.tui.event.PasteEvent;
 import dev.tamboui.widget.Widget;
+import dk.xam.ghostty.terminal.SelectionGesture;
 import dk.xam.ghostty.vt.CellStyle;
 import dk.xam.ghostty.vt.CellView;
 import dk.xam.ghostty.vt.CellWidth;
@@ -36,6 +37,10 @@ import java.util.function.Predicate;
  */
 public final class TerminalWidget implements Widget, AutoCloseable {
     private final RenderState state;
+    private final SelectionGesture selection;
+    private int clickX, clickY, clicks;
+    private long lastPress, lastScroll;
+    private boolean scrolling;
     private Cursor cursor;
     private Rect area = Rect.ZERO;
     private Rect clip = Rect.ZERO;
@@ -44,6 +49,7 @@ public final class TerminalWidget implements Widget, AutoCloseable {
     /** Attaches a view without taking ownership of the terminal. */
     public TerminalWidget(GhosttyTerminal terminal) {
         state = terminal.createRenderState();
+        selection = new SelectionGesture(terminal);
     }
 
     /** The last captured cursor in terminal coordinates, or null before the first capture. */
@@ -95,8 +101,7 @@ public final class TerminalWidget implements Widget, AutoCloseable {
     public boolean handle(Event event, Consumer<byte[]> send, Predicate<String> confirmUnsafePaste) {
         if (state.isClosed()) throw new IllegalStateException("TerminalWidget is closed");
         var terminal = state.terminal();
-        if (event instanceof MouseEvent mouse && onLink != null
-                && (!terminal.mouseTracking() || mouse.modifiers().shift()) && handleLink(mouse)) return true;
+        if (event instanceof MouseEvent mouse && cursor != null && select(mouse)) return true;
         byte[] bytes = switch (event) {
             case KeyEvent key -> TerminalEvents.key(terminal.input(), key);
             case PasteEvent paste -> terminal.input().encodePaste(paste.text(), confirmUnsafePaste);
@@ -112,6 +117,54 @@ public final class TerminalWidget implements Widget, AutoCloseable {
             send.accept(bytes);
         }
         return true;
+    }
+
+    private boolean select(MouseEvent mouse) {
+        int x = mouse.x() - area.x(), y = mouse.y() - area.y();
+        if (mouse.isPress() && mouse.isLeftButton()) {
+            selection.reset();
+            scrolling = false;
+            if (!clip.contains(mouse.x(), mouse.y()) || x >= state.columns() || y >= state.rows()
+                    || (state.terminal().mouseTracking() && !mouse.modifiers().shift())) {
+                clicks = 0;
+                return false;
+            }
+            if (handleLink(mouse)) {
+                clicks = 0;
+                return true;
+            }
+            // TamboUI reports individual presses, not the desktop toolkits' click count.
+            long now = System.nanoTime();
+            clicks = clicks < 3 && x == clickX && y == clickY && now - lastPress < 500_000_000L ? clicks + 1 : 1;
+            clickX = x;
+            clickY = y;
+            lastPress = now;
+            selection.press(x, y, clicks);
+        } else if (selection.active() && mouse.isLeftButton() && mouse.kind() == MouseEventKind.DRAG) {
+            clicks = 0;
+            boolean outside = selection.drag(x, y);
+            if (outside && !scrolling) lastScroll = System.nanoTime();
+            scrolling = outside;
+        } else if (selection.active() && mouse.isRelease() && mouse.isLeftButton()) {
+            selection.release();
+            scrolling = false;
+        } else return false;
+        return true;
+    }
+
+    /** Call on UI ticks while focused. Redraw if a drag past the viewport scrolled history. */
+    public boolean scrollSelection() {
+        if (!scrolling || System.nanoTime() - lastScroll < 60_000_000L) return false;
+        lastScroll = System.nanoTime();
+        scrolling = selection.scroll();
+        return scrolling;
+    }
+
+    /** Cancel a drag on focus loss without clearing selected text. */
+    public void resetMouse() {
+        clicks = 0;
+        scrolling = false;
+        selection.reset();
     }
 
     /** Draw the last captured Kitty placements after TamboUI has written the text frame. */
@@ -191,6 +244,7 @@ public final class TerminalWidget implements Widget, AutoCloseable {
 
     /** Release the render state, leaving the terminal open. */
     @Override public void close() {
+        resetMouse();
         state.close();
     }
 }

@@ -122,5 +122,6 @@ public final class Selection {
 
     private void install(MemorySegment selection) {
         check(ghostty_terminal_set(t.handle(), GHOSTTY_TERMINAL_OPT_SELECTION(), selection), "ghostty_terminal_set(SELECTION)");
+        t.selectionRevision++;
     }
 }

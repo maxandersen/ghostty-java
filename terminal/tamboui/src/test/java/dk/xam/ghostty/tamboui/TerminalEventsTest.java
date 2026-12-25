@@ -71,6 +71,55 @@ class TerminalEventsTest {
         }
     }
 
+    @Test void localDragAndRepeatedClicksSelectInsideAnOffsetPane() {
+        try (var t = GhosttyTerminal.create(12, 3); var view = new TerminalWidget(t)) {
+            t.write("hello world");
+            view.render(new Rect(3, 2, 12, 3), Buffer.empty(Rect.of(20, 6)));
+            assertTrue(view.handle(MouseEvent.press(MouseButton.LEFT, 3, 2), sent::writeBytes));
+            assertTrue(view.handle(MouseEvent.drag(MouseButton.LEFT, 7, 2), sent::writeBytes));
+            assertTrue(view.handle(MouseEvent.release(MouseButton.LEFT, 20, 2), sent::writeBytes));
+            assertEquals("hello", t.selection().text());
+
+            for (String expected : java.util.List.of("", "world", "hello world")) {
+                view.handle(MouseEvent.press(MouseButton.LEFT, 10, 2), sent::writeBytes);
+                view.handle(MouseEvent.release(MouseButton.LEFT, 10, 2), sent::writeBytes);
+                assertEquals(expected, t.selection().text());
+            }
+            assertEquals(0, sent.size());
+        }
+    }
+
+    @Test void draggingAbovePaneScrollsUntilFocusLoss() throws InterruptedException {
+        try (var t = GhosttyTerminal.create(12, 3); var view = new TerminalWidget(t)) {
+            t.write("one\r\ntwo\r\nthree\r\nfour\r\nfive");
+            view.render(new Rect(0, 1, 12, 3), Buffer.empty(Rect.of(12, 4)));
+            view.handle(MouseEvent.press(MouseButton.LEFT, 2, 2), sent::writeBytes);
+            view.handle(MouseEvent.drag(MouseButton.LEFT, 0, 0), sent::writeBytes);
+            Thread.sleep(80);
+            assertTrue(view.scrollSelection());
+            assertTrue(t.selection().text().startsWith("two"));
+            view.resetMouse();
+            Thread.sleep(80);
+            assertFalse(view.scrollSelection());
+            assertTrue(t.selection().text().startsWith("two"));
+        }
+    }
+
+    @Test void shiftPressKeepsDragLocalEvenIfShiftIsReleased() {
+        try (var t = GhosttyTerminal.create(12, 3); var view = new TerminalWidget(t)) {
+            t.write("hello world\033[?1002h\033[?1006h");
+            view.render(Rect.of(12, 3), Buffer.empty(Rect.of(12, 3)));
+            view.handle(new MouseEvent(MouseEventKind.PRESS, MouseButton.LEFT, 0, 0, KeyModifiers.SHIFT), sent::writeBytes);
+            view.handle(MouseEvent.drag(MouseButton.LEFT, 4, 0), sent::writeBytes);
+            view.handle(MouseEvent.release(MouseButton.LEFT, 4, 0), sent::writeBytes);
+            assertEquals("hello", t.selection().text());
+            assertEquals(0, sent.size());
+            view.handle(MouseEvent.press(MouseButton.LEFT, 1, 0), sent::writeBytes);
+            view.handle(MouseEvent.release(MouseButton.LEFT, 1, 0), sent::writeBytes);
+            assertEquals("\033[<0;2;1M\033[<0;2;1m", sent.toString(UTF_8));
+        }
+    }
+
     @Test void linksFollowSoftWrapsButStopAtAnotherTarget() {
         var links = new java.util.ArrayList<TerminalLink>();
         try (var t = GhosttyTerminal.create(12, 3); var view = new TerminalWidget(t).onLink(links::add)) {
@@ -102,10 +151,11 @@ class TerminalEventsTest {
             assertTrue(view.handle(click, sent::writeBytes));
             assertFalse(view.handle(MouseEvent.release(MouseButton.LEFT, 4, 2), sent::writeBytes));
             assertFalse(view.handle(MouseEvent.press(MouseButton.RIGHT, 5, 2), sent::writeBytes));
-            assertFalse(view.handle(MouseEvent.press(MouseButton.LEFT, 7, 2), sent::writeBytes));
+            assertTrue(view.handle(MouseEvent.press(MouseButton.LEFT, 7, 2), sent::writeBytes));
+            view.handle(MouseEvent.release(MouseButton.LEFT, 7, 2), sent::writeBytes);
             assertFalse(view.handle(MouseEvent.press(MouseButton.LEFT, 16, 2), sent::writeBytes));
             t.write("\r\033]8;;app:99\033\\界go\033]8;;\033\\");
-            assertFalse(view.handle(click, sent::writeBytes));
+            assertTrue(view.handle(click, sent::writeBytes), "stale link falls back to local selection");
             assertEquals(1, links.size());
             assertEquals(new TerminalLink("界go", "app:42", 1, 0, KeyModifiers.NONE, false), links.getFirst());
 

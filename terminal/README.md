@@ -42,7 +42,7 @@ Run `jbang examples/src/main/examples/MultiView.java` from the repository root a
 
 [MultiView.java](../examples/src/main/examples/MultiView.java) keeps the session alive even with no views attached. Each attachment creates a new view on its toolkit thread, using the same `session.terminal()`. Closing the view releases only its render state. The host fans out output notifications and closes the session when the child exits or the user quits.
 
-All views share the grid, scroll position and selection. MultiView uses a fixed grid, lets Swing supply pixel measurements, disables JavaFX auto-resizing and clips the TamboUI view to the available space. Keyboard and mouse input work in all three.
+Drag to select text in one view and see it highlighted in all three. Double-click selects a word, triple-click selects a line, and a single click clears the selection. All views share the grid and scroll position. MultiView uses a fixed grid, lets Swing supply pixel measurements, disables JavaFX auto-resizing and clips the TamboUI view to the available space. Keyboard and mouse input work in all three.
 
 ## Shell integration
 

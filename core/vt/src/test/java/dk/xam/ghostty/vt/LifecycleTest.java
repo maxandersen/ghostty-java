@@ -58,6 +58,34 @@ class LifecycleTest {
     }
 
     @Test
+    void selectionRepaintsEveryAttachedViewInEitherCaptureOrder() {
+        try (var t = GhosttyTerminal.create(20, 5); var a = t.createRenderState(); var b = t.createRenderState()) {
+            t.write("hello");
+            a.update();
+            b.update();
+            a.clean();
+            b.clean();
+            t.selection().start(0, 0, Selection.Unit.CELL);
+            t.selection().extendTo(3, 0);
+            for (var view : java.util.List.of(a, b)) {
+                view.update();
+                assertTrue(view.row(0).dirty());
+                assertTrue(view.row(0).cell(2).selected());
+                view.clean();
+            }
+            t.selection().clear();
+            for (var view : java.util.List.of(b, a)) {
+                view.update();
+                assertTrue(view.row(0).dirty());
+                assertFalse(view.row(0).cell(2).selected());
+                view.clean();
+                view.update();
+                assertEquals(RenderDamage.NONE, view.damage());
+            }
+        }
+    }
+
+    @Test
     void attachedViewsCannotConsumeEachOthersChanges() {
         try (var t = GhosttyTerminal.create(20, 5); var a = t.createRenderState()) {
             a.update();

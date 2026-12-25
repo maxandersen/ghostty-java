@@ -5,8 +5,10 @@ import dev.tamboui.terminal.Frame;
 import dev.tamboui.toolkit.element.RenderContext;
 import dev.tamboui.toolkit.element.Size;
 import dev.tamboui.toolkit.element.StyledElement;
+import dev.tamboui.toolkit.event.DragHandler;
 import dev.tamboui.toolkit.event.EventResult;
 import dev.tamboui.tui.event.KeyEvent;
+import dev.tamboui.tui.event.MouseButton;
 import dev.tamboui.tui.event.MouseEvent;
 import dev.tamboui.tui.event.PasteEvent;
 import dk.xam.ghostty.pty.PtySession;
@@ -40,6 +42,25 @@ public final class TerminalElement extends StyledElement<TerminalElement> implem
         this.env = Map.copyOf(env);
         this.command = command.clone();
         focusable();
+        // Toolkit 0.7 routes left drags and releases only to a DragHandler.
+        onDrag(new DragHandler() {
+            @Override public void onDragStart(int x, int y) {
+                handleMouseEvent(MouseEvent.press(MouseButton.LEFT, x, y));
+            }
+
+            @Override public void onDrag(int x, int y, int dx, int dy) {
+                handleMouseEvent(MouseEvent.drag(MouseButton.LEFT, x, y));
+            }
+
+            @Override public void onDragEnd(int x, int y) {
+                handleMouseEvent(MouseEvent.release(MouseButton.LEFT, x, y));
+            }
+        });
+    }
+
+    @Override public boolean isDraggable() {
+        // DragHandler drops modifiers. Keep the original presses for reporting applications.
+        return active() && !session.terminal().mouseTracking();
     }
 
     /** Run once on the UI thread after rendering the last output. By default the final screen stays visible. */
@@ -104,8 +125,11 @@ public final class TerminalElement extends StyledElement<TerminalElement> implem
             eof = true;
             view.finishOutput();
         }
+        boolean focused = !eof && id() != null && context.isFocused(id());
+        if (focused) view.scrollSelection();
+        else view.resetMouse();
         frame.renderWidget(view, area);
-        if (!eof && id() != null && context.isFocused(id())) view.placeCursor(frame);
+        if (focused) view.placeCursor(frame);
         var status = session.status();
         if (onStatus != null && !status.equals(lastStatus)) {
             lastStatus = status;
@@ -132,7 +156,10 @@ public final class TerminalElement extends StyledElement<TerminalElement> implem
     }
 
     @Override public EventResult handleMouseEvent(MouseEvent event) {
-        if (!closed && view != null && (active() ? view.handle(event, session::send) : view.handleLink(event))) {
+        // Without drag capture Toolkit delivers the press but no matching release.
+        boolean linkOnly = !active() || (event.isPress() && event.isLeftButton()
+                && event.modifiers().shift() && session.terminal().mouseTracking());
+        if (!closed && view != null && (linkOnly ? view.handleLink(event) : view.handle(event, session::send))) {
             return EventResult.HANDLED;
         }
         return super.handleMouseEvent(event);
