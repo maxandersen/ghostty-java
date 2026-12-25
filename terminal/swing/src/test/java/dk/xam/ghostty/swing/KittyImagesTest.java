@@ -45,6 +45,34 @@ class KittyImagesTest {
         }
     }
 
+    @Test void synchronizedReplacementKeepsTheLastCompleteImageAcrossRepaints() {
+        var image = new BufferedImage(200, 120, BufferedImage.TYPE_INT_RGB);
+        var g = image.createGraphics();
+        try (var t = GhosttyTerminal.create(8, 4); var state = t.createRenderState()) {
+            var renderer = new TerminalRenderer(state, g.getFontMetrics());
+            t.resize(8, 4, renderer.width, renderer.height);
+            t.graphics().setStorageLimit(1024 * 1024);
+            String put = "\033_Ga=T,i=42,C=1,q=2,c=2,r=1,s=1,v=1,f=24;";
+            t.write("\033[?25l" + put + "/wAA\033\\");
+            renderer.paint(g);
+            assertEquals(0xffff0000, image.getRGB(1, 1));
+
+            // Shootout deletes the previous image before streaming the next one over the PTY.
+            t.write("\033[?2026h\033_Ga=d,d=I,i=42,q=2\033\\");
+            g.clearRect(0, 0, image.getWidth(), image.getHeight());
+            renderer.paint(g);
+            assertEquals(0xffff0000, image.getRGB(1, 1));
+            t.write(put + "AAD/\033\\");
+            renderer.paint(g);
+            assertEquals(0xffff0000, image.getRGB(1, 1));
+            t.write("\033[?2026l");
+            renderer.paint(g);
+            assertEquals(0xff0000ff, image.getRGB(1, 1));
+        } finally {
+            g.dispose();
+        }
+    }
+
     @Test void virtualStripsFollowPlaceholderRowsWhenScrolling() {
         var image = new BufferedImage(200, 120, BufferedImage.TYPE_INT_RGB);
         var g = image.createGraphics();

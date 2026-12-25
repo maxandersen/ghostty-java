@@ -46,7 +46,9 @@ its render state, then close the terminal separately when done with it.
 
 `TerminalRenderer` also paints directly into a caller's `Graphics2D` without
 a window. It caches dirty rows in a scaled `BufferedImage` and overlays the
-cursor. The view drops that image when hidden. A focused view blinks the
+cursor. During synchronized output (DEC 2026) it redraws the last complete
+frame, including Kitty images. The view retries after a second if the child
+goes silent and drops its cache when hidden. A focused view blinks the
 cursor when the terminal requests it. The default 16 pt font uses the
 [same family preferences as JavaFX](javafx.md#fonts-and-emoji), starting with
 JetBrainsMono Nerd Font Mono for file icons. If a glyph is missing, Java2D's

@@ -43,16 +43,25 @@ public final class TerminalRenderer {
         images.clear();
     }
 
-    /** Capture, paint at the origin and acknowledge damage. */
+    /** Paint the latest complete frame at the origin. Retry after a second if synchronized output stalls. */
     public void paint(Graphics2D target) {
         paint(target, null);
     }
 
     // Only hide the cursor that started the blink; movement must be visible immediately.
-    void paint(Graphics2D target, Cursor hidden) {
-        state.update();
+    boolean paint(Graphics2D target, Cursor hidden) {
+        boolean ready = state.updateIfReady();
+        if (!ready && image == null) return false;
         var colors = state.colors();
         int w = width * state.columns(), h = height * state.rows();
+        if (ready) updateRows(target, colors, w, h);
+        target.drawImage(image, 0, 0, w, h, null);
+        images.paint(target, state, width, height);
+        paintCursor(target, hidden, colors);
+        return ready;
+    }
+
+    private void updateRows(Graphics2D target, RenderColors colors, int w, int h) {
         double zoom = Math.max(1, target.getTransform().getScaleX());
         int pixelsX = (int) Math.ceil(w * zoom), pixelsY = (int) Math.ceil(h * zoom);
         boolean full = image == null || scale != zoom || image.getWidth() != pixelsX || image.getHeight() != pixelsY;
@@ -70,8 +79,9 @@ public final class TerminalRenderer {
             g.dispose();
         }
         state.clean();
-        target.drawImage(image, 0, 0, w, h, null);
-        images.paint(target, state, width, height);
+    }
+
+    private void paintCursor(Graphics2D target, Cursor hidden, RenderColors colors) {
         // Keep the cursor out of the cache so movement doesn't leave a trail.
         var cursor = state.cursor();
         if (cursor.visible() && cursor.inViewport() && !(cursor.blinking() && cursor.equals(hidden))) {
