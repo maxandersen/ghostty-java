@@ -4,10 +4,10 @@ Snapshots are public. No GitHub account, token or local build is needed to use t
 From the repository root with JBang:
 
 ```sh
-jbang --fresh run --repos=https://central.sonatype.com/repository/maven-snapshots/ examples/src/main/examples/Smoke.java
+jbang --fresh run --repos=central-portal-snapshots examples/src/main/examples/Smoke.java
 ```
 
-For a standalone JBang script add `//REPOS https://central.sonatype.com/repository/maven-snapshots/` above the `//DEPS` lines.
+For a standalone JBang script add `//REPOS central-portal-snapshots` above the `//DEPS` lines.
 
 For Maven, add this repository to your POM and use the [dependencies in the README](../README.md#install):
 
@@ -39,7 +39,7 @@ Omit the native classifier for a single JAR covering all six platforms.
 
 ## Publishing snapshots
 
-Gradle stages all eight modules and all six native classifiers on Linux. After the platform and ABI checks pass, JReleaser deploys that same staging repository to Central on pushes to `main`.
+Gradle stages the seven Java modules (including `ghostty-vt-ffm`) on Linux. The native JARs have a [separate release](native-build.md#native-maven-release) and are not staged or uploaded with Java changes. After the platform and ABI checks pass, JReleaser deploys that same staging repository to Central on pushes to `main`.
 To retry, run **ci → Run workflow** on `main` with **Publish to Central Portal snapshots** selected and native production off.
 Pull requests only publish to a local staging directory.
 
@@ -48,7 +48,7 @@ Enable [SNAPSHOTs](https://central.sonatype.org/publish/publish-portal-snapshots
 To inspect the same artifacts locally without credentials:
 
 ```sh
-./gradlew -PallNatives publishAllPublicationsToStagingRepository
+./gradlew publishAllPublicationsToStagingRepository
 ```
 
-The repository is under `build/staging-deploy/`. Start with an empty staging directory. CI checks the staged POMs and classifiers before handing them to [JReleaser](../jreleaser.yml). Its `nexus2` deployer uses the Central Portal snapshot endpoint and is active only for `-SNAPSHOT` versions.
+The repository is under `build/staging-snapshots/`. Start with an empty staging directory. CI checks the seven staged POMs and rejects native artifacts before handing them to [JReleaser](../jreleaser.yml). Its `nexus2` deployer uses the Central Portal snapshot endpoint and is active only for `-SNAPSHOT` versions.

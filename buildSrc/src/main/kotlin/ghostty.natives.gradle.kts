@@ -9,12 +9,31 @@ description = "Prebuilt libghostty-vt libraries"
 val pins = rootProject.file("third_party/natives.properties").properties()
 val release = pins.getProperty("release")
 val distribution = release.substringBefore("-build.")
+require(Regex("""libghostty-vt-\d+\.\d+\.\d+-build\.\d+""").matches(release)) { "Unexpected native release: $release" }
+version = release.removePrefix("libghostty-vt-").replace("-build.", "-")
+
+publishing.publications.named<MavenPublication>("mavenJava") {
+    pom {
+        developers { developer { id = "maxandersen"; name = "Max Rydahl Andersen" } }
+        scm {
+            url = "https://github.com/maxandersen/ghostty-java"
+            connection = "scm:git:https://github.com/maxandersen/ghostty-java.git"
+            developerConnection = "scm:git:ssh://git@github.com/maxandersen/ghostty-java.git"
+        }
+    }
+}
+
 val mirror = rootProject.file(".ghostty-dist/releases")
 val platforms = pins.stringPropertyNames().minus("release").sorted()
 val target = providers.gradleProperty("targetClassifier").getOrElse(GhosttyPlatform.current().classifier())
 val fromSource = providers.gradleProperty("buildNatives").isPresent
 val all = providers.gradleProperty("allNatives").isPresent
 require(!all || !fromSource) { "Build one target at a time with -PbuildNatives" }
+// Never stage a host-only or locally compiled JAR for Central.
+if (all) publishing.repositories.maven {
+    name = "nativeStaging"
+    url = rootProject.layout.buildDirectory.dir("staging-natives").get().asFile.toURI()
+}
 val selected = if (all) platforms else listOf(target)
 require(selected.all { it in platforms }) { "Unsupported native target: $target" }
 

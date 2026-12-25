@@ -64,7 +64,7 @@
       <dependency>
         <groupId>${project.groupId}</groupId>
         <artifactId>ghostty-vt-natives</artifactId>
-        <version>${project.version}</version>
+        <version>1.0.1-1</version>
       </dependency>
       <dependency>
         <groupId>${project.groupId}</groupId>

@@ -10,6 +10,10 @@ on:
         description: Assemble and attest native release candidates without publishing
         type: boolean
         default: false
+      publish_natives:
+        description: Upload the pinned native Maven release for manual approval in Central Portal (main only)
+        type: boolean
+        default: false
       publish_snapshots:
         description: Publish to Central Portal snapshots (main only)
         type: boolean
@@ -42,19 +46,17 @@ jobs:
       - name: Check all snapshot publications without credentials
         if: matrix.os == 'ubuntu-24.04'
         run: |
-          ./gradlew -PallNatives publishAllPublicationsToStagingRepository
-          repo=build/staging-deploy/dk/xam/ghostty
-          for module in vt vt-ffm vt-natives terminal pty javafx swing tamboui; do
+          ./gradlew publishAllPublicationsToStagingRepository
+          repo=build/staging-snapshots/dk/xam/ghostty
+          for module in vt vt-ffm terminal pty javafx swing tamboui; do
             test -s "$repo/ghostty-$module"/*-SNAPSHOT/*.pom
           done
-          for platform in {linux,osx,windows}-{x86_64,aarch64}; do
-            test -s "$repo/ghostty-vt-natives"/*-SNAPSHOT/*-"$platform".jar
-          done
+          test ! -e "$repo/ghostty-vt-natives"
       - uses: actions/upload-artifact@v7
         if: matrix.os == 'ubuntu-24.04' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish_snapshots)
         with:
           name: central-staging
-          path: build/staging-deploy/
+          path: build/staging-snapshots/
           if-no-files-found: error
       - name: Test without JavaFX on Windows ARM64
         if: matrix.os == 'windows-11-arm'
@@ -224,6 +226,44 @@ jobs:
           path: native-release/
           if-no-files-found: error
 
+  publish-natives:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_natives && !inputs.native_release && !inputs.publish_snapshots
+    needs: [prebuilt, bindings-up-to-date]
+    runs-on: ubuntu-24.04
+    concurrency: central-natives
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@v6
+        with: { distribution: zulu, java-version: '25' }
+      - name: Stage only the verified native release
+        run: |
+          ./gradlew -PallNatives :ghostty-vt-natives:publishAllPublicationsToNativeStagingRepository
+          versions=(build/staging-natives/dk/xam/ghostty/ghostty-vt-natives/*/)
+          test "${#versions[@]}" = 1
+          version=$(basename "${versions[0]}")
+          jar="${versions[0]}ghostty-vt-natives-$version"
+          test -s "$jar.pom"
+          for platform in {linux,osx,windows}-{x86_64,aarch64}; do
+            for file in "$jar.jar" "$jar-$platform.jar"; do
+              unzip -p "$file" "ghostty-vt-natives/$platform/ghostty-vt-native.properties" | grep -Fx "classifier=$platform"
+            done
+          done
+          echo "JRELEASER_PROJECT_VERSION=$version" >> "$GITHUB_ENV"
+      - name: Sign and upload for manual review (does not publish)
+        uses: jreleaser/release-action@90ac653bb9c79d11179e65d81499f3f34527dcd5 # 2.5.0
+        with:
+          version: '1.27.0'
+          arguments: deploy --config-file=jreleaser-natives.yml
+          setup-java: 'false'
+        env:
+          JRELEASER_GITHUB_TOKEN: ${{ github.token }}
+          JRELEASER_DEPLOY_MAVEN_MAVENCENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          JRELEASER_DEPLOY_MAVEN_MAVENCENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          JRELEASER_GPG_PUBLIC_KEY: ${{ secrets.JRELEASER_GPG_PUBLIC_KEY }}
+          JRELEASER_GPG_SECRET_KEY: ${{ secrets.JRELEASER_GPG_SECRET_KEY }}
+          JRELEASER_GPG_PASSPHRASE: ${{ secrets.JRELEASER_GPG_PASSPHRASE }}
+
   publish-snapshots:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_snapshots && !inputs.native_release))
     needs: [prebuilt, bindings-up-to-date]
@@ -237,10 +277,10 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: central-staging
-          path: build/staging-deploy
+          path: build/staging-snapshots
       - name: Read the staged snapshot version
         run: |
-          versions=(build/staging-deploy/dk/xam/ghostty/ghostty-vt/*-SNAPSHOT)
+          versions=(build/staging-snapshots/dk/xam/ghostty/ghostty-vt/*-SNAPSHOT)
           test "${#versions[@]}" = 1
           test -d "${versions[0]}"
           echo "JRELEASER_PROJECT_VERSION=${versions[0]##*/}" >> "$GITHUB_ENV"

@@ -51,6 +51,39 @@ done
 4. Publish those files unchanged using a new GitHub release tagged `libghostty-vt-<version>-build.<n>` at the tested commit, with `--latest=false`. Never replace assets under an existing tag. Increment the build number for packaging or toolchain changes.
 5. Update [natives.properties](../third_party/natives.properties) with the tag and the six archive hashes. Check a fresh `./gradlew -PallNatives build smoke` without a local mirror. Regular builds never resolve a floating release.
 
+## Native Maven release
+
+`ghostty-vt-natives` is published once per pinned GitHub release. Gradle maps
+`libghostty-vt-1.0.1-build.1` to `dk.xam.ghostty:ghostty-vt-natives:1.0.1-1`.
+Changing Java code, including the FFM loader, does not require a native release.
+Use a new build number if the Maven packaging changes.
+
+1. Stage the verified binaries separately from Java snapshots, starting with an
+   empty `build/staging-natives/`:
+
+   ```sh
+   ./gradlew -PallNatives :ghostty-vt-natives:publishAllPublicationsToNativeStagingRepository
+   ```
+
+2. Configure the [Central credentials](snapshots.md#publishing-snapshots) and
+   Actions secrets `JRELEASER_GPG_PUBLIC_KEY`, `JRELEASER_GPG_SECRET_KEY`
+   (ASCII-armored keys) and `JRELEASER_GPG_PASSPHRASE`. Publish the public key
+   to a Central-supported keyserver first. Never commit signing material.
+3. On `main`, run **ci → Run workflow** with only **Upload the pinned native
+   Maven release** selected. After the platform and ABI checks, the job verifies
+   the combined JAR and six classifiers. [JReleaser](../jreleaser-natives.yml)
+   signs and uploads to [Central Portal](https://central.sonatype.com/publishing/deployments)
+   for manual review. Check the version and files there before clicking **Publish**.
+4. For the first release, or to stage a new pin before merging consumer changes,
+   run the same upload locally from a reviewed checkout with signing configured:
+   `JRELEASER_PROJECT_VERSION=1.0.1-1 jreleaser deploy --config-file=jreleaser-natives.yml`
+   (use the staged version, JReleaser 1.27.0 and the same environment variables
+   as the workflow). Add `--dry-run` to check the bundle without uploading.
+   **Wait for the release to resolve from Maven Central before switching public
+   consumers.** Keep the JBang directives, Maven POMs and README examples in sync
+   with the pinned release. The Java libraries don't force a runtime dependency
+   on bundled natives.
+
 ## Maven and shell scripts
 
 Toolchain: Zig **0.17.x** (`minimum_zig_version = 0.17.0` at the pin; 0.17.1 used), curl, bash,

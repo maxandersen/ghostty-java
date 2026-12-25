@@ -11,6 +11,7 @@
   </parent>
 
   <artifactId>ghostty-vt-natives</artifactId>
+  <version>1.0.1-1</version>
   <name>ghostty-vt-natives</name>
   <description>Prebuilt libghostty-vt binaries. The main jar contains every platform staged in
     native-build/ (local development). Per-platform classifier jars (osx-aarch64, osx-x86_64,

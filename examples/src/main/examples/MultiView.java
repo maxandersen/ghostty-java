@@ -3,7 +3,7 @@
 //DEPS dk.xam.ghostty:ghostty-tamboui:0.1.0-SNAPSHOT
 //DEPS dk.xam.ghostty:ghostty-swing:0.1.0-SNAPSHOT
 //DEPS dk.xam.ghostty:ghostty-javafx:0.1.0-SNAPSHOT
-//DEPS dk.xam.ghostty:ghostty-vt-natives:0.1.0-SNAPSHOT
+//DEPS dk.xam.ghostty:ghostty-vt-natives:1.0.1-1
 //DEPS dev.tamboui:tamboui-jline3-backend:0.7.0
 //DEPS org.slf4j:slf4j-nop:2.0.13
 //RUNTIME_OPTIONS --enable-native-access=ALL-UNNAMED,javafx.graphics
