@@ -57,6 +57,20 @@ public final class Selection {
         } finally { t.exit(); }
     }
 
+    /** Select all content on the active screen, including history, without moving the viewport. */
+    public void selectAll() {
+        t.enter();
+        try (var a = Arena.ofConfined()) {
+            var selection = GhosttySelection.allocate(a);
+            int result = ghostty_terminal_select_all(t.handle(), selection);
+            if (result == GHOSTTY_NO_VALUE()) install(MemorySegment.NULL);
+            else {
+                check(result, "ghostty_terminal_select_all");
+                install(selection);
+            }
+        } finally { t.exit(); }
+    }
+
     /** Move the end without losing an anchor that has scrolled out of view. */
     public boolean extendTo(int column, int row) {
         t.enter();

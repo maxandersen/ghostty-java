@@ -50,6 +50,17 @@ class SelectionTest {
         }
     }
 
+    @Test void selectAllIncludesHistoryWithoutScrolling() {
+        try (var t = GhosttyTerminal.create(10, 3)) {
+            t.write("zero\r\none\r\ntwo\r\nthree\r\nfour");
+            var s = t.selection();
+            var history = t.scrollback();
+            s.selectAll();
+            assertEquals("zero\none\ntwo\nthree\nfour", s.text());
+            assertTrue(history.viewportAtBottom());
+        }
+    }
+
     @Test void anchorStaysInHistoryWhenTheViewportMoves() {
         try (var t = GhosttyTerminal.create(10, 3)) {
             t.write("zero\r\none\r\ntwo\r\nthree\r\nfour");
