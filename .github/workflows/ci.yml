@@ -5,6 +5,10 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
+      native_release:
+        description: Assemble and attest native release candidates without publishing
+        type: boolean
+        default: false
       publish_snapshots:
         description: Publish Maven snapshots to GitHub Packages (main only)
         type: boolean
@@ -27,7 +31,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
-        with: { distribution: temurin, java-version: '25' }
+        with: { distribution: zulu, java-version: '25' }
       - &install-minisign
         name: Install minisign
         run: |
@@ -131,7 +135,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
-        with: { distribution: temurin, java-version: '25' }
+        with: { distribution: zulu, java-version: '25' }
       - *install-minisign
       - name: Install Zig (pinned sha256 + minisign, no third-party action)
         run: |
@@ -152,6 +156,34 @@ jobs:
           git diff --exit-code -- terminal/pty/src/main/resources
       - name: Regenerate bindings and diff; check every declared function is exported
         run: scripts/check-abi.sh
+
+  native-release:
+    if: (github.event_name == 'workflow_dispatch' && inputs.native_release) || (github.event_name == 'push' && github.ref == 'refs/heads/native-releases')
+    needs: [native-and-test, windows, bindings-up-to-date]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - *install-minisign
+      - run: REQUIRE_SIGNATURE=1 scripts/pin-upstream.sh
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: natives-*
+          path: artifacts
+      - run: scripts/package-natives.sh
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: 'native-release/*'
+          create-storage-record: false
+      - uses: actions/upload-artifact@v7
+        with:
+          name: native-release
+          path: native-release/
+          if-no-files-found: error
 
   publish-snapshots:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_snapshots

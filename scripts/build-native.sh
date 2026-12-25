@@ -90,4 +90,5 @@ ghostty.commit=$GHOSTTY_COMMIT
 zig.version=$("$ZIG" version)
 build.args=$(echo "${BUILD_ARGS[*]} ${OPT_ARGS[*]}" | sed -e "s|$PREFIX|<tmp>|g" -e "s|$ROOT/||g")
 PROPS
+cp -R "$ROOT/third_party/libghostty-vt/." "$OUT/"
 echo "Staged $OUT/$LIB (sha256 $SHA)"
