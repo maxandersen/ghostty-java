@@ -3,6 +3,8 @@ project:
   description: Ghostty terminal emulation for Java
   authors: [maxandersen]
   license: MIT
+  java:
+    groupId: dk.xam.ghostty
 
 release:
   github:
@@ -11,13 +13,10 @@ release:
 
 deploy:
   maven:
-    # Use plain Maven PUTs with Basic auth. JReleaser 1.27's github deployer
-    # attempts to delete existing packages first, even during a dry run.
-    artifactory:
+    # Central Portal exposes a Maven-compatible endpoint for snapshots.
+    nexus2:
       snapshots:
         active: SNAPSHOT
-        authorization: BASIC
-        snapshotSupported: true
-        url: https://maven.pkg.github.com/maxandersen/ghostty-java/
+        snapshotUrl: https://central.sonatype.com/repository/maven-snapshots/
         stagingRepositories:
-          - target/staging-deploy
+          - build/staging-deploy
