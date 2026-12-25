@@ -33,8 +33,13 @@ class LoaderTest {
 
     static Path stagedLibrary() {
         GhosttyPlatform pl = GhosttyPlatform.current();
-        Path p = Path.of("..", "..", "native-build", pl.classifier(), pl.libraryFileName()).toAbsolutePath().normalize();
-        Assumptions.assumeTrue(Files.isRegularFile(p), "no staged native at " + p);
+        Path p = Path.of(System.getProperty("ghostty.test.natives", "../../native-build"),
+                pl.classifier(), pl.libraryFileName()).toAbsolutePath().normalize();
+        if (System.getProperty("ghostty.test.natives") != null) {
+            assertTrue(Files.isRegularFile(p), "no staged native at " + p);
+        } else {
+            Assumptions.assumeTrue(Files.isRegularFile(p), "no staged native at " + p);
+        }
         return p;
     }
 

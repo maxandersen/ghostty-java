@@ -1,4 +1,8 @@
 target/
+.gradle/
+.komple/
+.kotlin/
+build/
 .ghostty-src/
 native-build/
 .tools/

@@ -124,34 +124,22 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { os: macos-15,     jextract: macos-aarch64 }
-          - { os: ubuntu-24.04, jextract: linux-x64 }
+        os: [macos-15, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: '25' }
       - *install-minisign
-      - name: Install Zig (pinned sha256 + minisign, no third-party action)
-        run: |
-          zig_bin=$(REQUIRE_SIGNATURE=1 scripts/install-zig.sh)
-          dirname "$zig_bin" >> "$GITHUB_PATH"
-      - name: Fetch jextract (pinned, checksum-verified)
-        run: |
-          url=$(grep '^jextract.url.${{ matrix.jextract }}=' third_party/ghostty.properties | cut -d= -f2-)
-          curl -sSLo jx.tgz "$url"
-          echo "$(curl -sSL "$url.sha256")  jx.tgz" | shasum -a 256 -c -
-          mkdir -p .tools && tar xzf jx.tgz -C .tools
-          xattr -dr com.apple.quarantine .tools 2>/dev/null || true
       - run: REQUIRE_SIGNATURE=1 scripts/pin-upstream.sh
-      - run: scripts/build-native.sh
       - name: Check bundled shell scripts against the pinned source
         run: |
           scripts/update-shell-integration.sh
           git diff --exit-code -- terminal/pty/src/main/resources
-      - name: Regenerate bindings and diff; check every declared function is exported
-        run: scripts/check-abi.sh
+      - name: Build from source with Gradle, test, regenerate bindings and check exports
+        run: ./gradlew -PbuildNatives build smoke checkAbi
+      - name: Verify the offline source path
+        run: ./gradlew --offline -PbuildNatives smoke
 
   publish-snapshots:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_snapshots

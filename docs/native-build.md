@@ -1,5 +1,29 @@
 # Building the native library
 
+## Gradle
+
+The default build resolves only the host ZIP from the public GitHub Release named in [natives.properties](../third_party/natives.properties). No Zig, jextract or GitHub credentials are required. Gradle checks the archive SHA-256 before unpacking it. The Java loader separately checks the library's bundled checksum. A missing or corrupt ZIP stops the build.
+
+**Bootstrap:** until the first release is published, use `-PbuildNatives` or supply a local mirror. The mirror layout is `<root>/<release>/natives-<classifier>.zip`. Set `-PnativeRepository=/path/to/root` or place the release directory under `.ghostty-dist/releases/`. A local mirror uses the same pinned hashes. Each ZIP contains the library, its `.sha256` file and `ghostty-vt-native.properties` at its root. Keep the original ZIP bytes when promoting CI artifacts; repacking changes the checksum.
+
+```sh
+./gradlew build smoke                           # prebuilt host library
+./gradlew --offline build                       # after warming the cache
+./gradlew -PallNatives publishToMavenLocal       # combined JAR and six classifiers
+./gradlew -PbuildNatives build smoke            # compile and use the host library
+./gradlew buildNatives -PtargetClassifier=windows-x86_64
+./gradlew buildNatives -PzigExecutable=/path/to/zig
+./gradlew buildNatives -PghosttySource=../ghostty
+```
+
+`buildNatives` writes to `core/natives/build/from-source/<classifier>/`. Pass `-PbuildNatives` on **each** Gradle invocation that should consume that output. Don't run host tests against cross-built libraries. `-PghosttySource` is for development with a local checkout, which may fetch its own dependencies. It isn't the pinned offline release build.
+
+[Komple](https://github.com/manriif/komple) installs the pinned Zig in `.komple/` and verifies the Zig signature. Gradle also checks the pinned SHA-256 before extraction. It verifies both Ghostty archives against [ghostty.properties](../third_party/ghostty.properties) and compiles with `--system` and private caches. On macOS the upstream build uses Apple command line tools. The Maven release workflow independently checks upstream Minisign signatures.
+
+Maintainers on macOS and Linux can run `./gradlew checkAbi` (add `-PbuildNatives` to check a source build) or `./gradlew generateBindings` to update the committed Java sources. These tasks provision checksum-pinned jextract and invoke the existing Bash scripts. Normal builds use the checked-in bindings.
+
+## Maven and shell scripts
+
 Toolchain: Zig **0.17.x** (`minimum_zig_version = 0.17.0` at the pin; 0.17.1 used), curl, bash,
 optionally `minisign`. Nothing is downloaded at Java runtime, and with the default (tarball)
 source mode nothing is downloaded during the native build either.
