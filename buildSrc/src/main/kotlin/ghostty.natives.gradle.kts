@@ -10,7 +10,8 @@ val pins = rootProject.file("third_party/natives.properties").properties()
 val release = pins.getProperty("release")
 val distribution = release.substringBefore("-build.")
 require(Regex("""libghostty-vt-\d+\.\d+\.\d+-build\.\d+""").matches(release)) { "Unexpected native release: $release" }
-version = release.removePrefix("libghostty-vt-").replace("-build.", "-")
+val nativeRelease = providers.gradleProperty("nativeRelease").isPresent
+if (nativeRelease) version = release.removePrefix("libghostty-vt-").replace("-build.", "-")
 
 publishing.publications.named<MavenPublication>("mavenJava") {
     pom {
@@ -27,12 +28,13 @@ val mirror = rootProject.file(".ghostty-dist/releases")
 val platforms = pins.stringPropertyNames().minus("release").sorted()
 val target = providers.gradleProperty("targetClassifier").getOrElse(GhosttyPlatform.current().classifier())
 val fromSource = providers.gradleProperty("buildNatives").isPresent
-val all = providers.gradleProperty("allNatives").isPresent
+val all = nativeRelease || providers.gradleProperty("allNatives").isPresent
 require(!all || !fromSource) { "Build one target at a time with -PbuildNatives" }
 // Never stage a host-only or locally compiled JAR for Central.
 if (all) publishing.repositories.maven {
-    name = "nativeStaging"
-    url = rootProject.layout.buildDirectory.dir("staging-natives").get().asFile.toURI()
+    name = if (nativeRelease) "nativeStaging" else "staging"
+    val directory = if (nativeRelease) "staging-natives" else "staging-snapshots"
+    url = rootProject.layout.buildDirectory.dir(directory).get().asFile.toURI()
 }
 val selected = if (all) platforms else listOf(target)
 require(selected.all { it in platforms }) { "Unsupported native target: $target" }

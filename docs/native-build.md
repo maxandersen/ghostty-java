@@ -53,7 +53,7 @@ done
 
 ## Native Maven release
 
-`ghostty-vt-natives` is published once per pinned GitHub release. Gradle maps
+Until the first stable release, consumers use the [native snapshot](snapshots.md#publishing-snapshots). For a stable release, Gradle maps
 `libghostty-vt-1.0.1-build.1` to `dk.xam.ghostty:ghostty-vt-natives:1.0.1-1`.
 Changing Java code, including the FFM loader, does not require a native release.
 Use a new build number if the Maven packaging changes.
@@ -62,7 +62,7 @@ Use a new build number if the Maven packaging changes.
    empty `build/staging-natives/`:
 
    ```sh
-   ./gradlew -PallNatives :ghostty-vt-natives:publishAllPublicationsToNativeStagingRepository
+   ./gradlew -PnativeRelease :ghostty-vt-natives:publishAllPublicationsToNativeStagingRepository
    ```
 
 2. Configure the [Central credentials](snapshots.md#publishing-snapshots) and

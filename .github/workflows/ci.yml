@@ -15,7 +15,7 @@ on:
         type: boolean
         default: false
       publish_snapshots:
-        description: Publish to Central Portal snapshots (main only)
+        description: Publish to Central Portal snapshots including all natives (main only)
         type: boolean
         default: false
 
@@ -52,6 +52,14 @@ jobs:
             test -s "$repo/ghostty-$module"/*-SNAPSHOT/*.pom
           done
           test ! -e "$repo/ghostty-vt-natives"
+      - name: Refresh the native snapshot only on manual request
+        if: matrix.os == 'ubuntu-24.04' && github.ref == 'refs/heads/main' && inputs.publish_snapshots
+        run: |
+          ./gradlew -PallNatives :ghostty-vt-natives:publishAllPublicationsToStagingRepository
+          repo=build/staging-snapshots/dk/xam/ghostty/ghostty-vt-natives
+          for platform in {linux,osx,windows}-{x86_64,aarch64}; do
+            test -s "$repo"/*-SNAPSHOT/*-"$platform".jar
+          done
       - uses: actions/upload-artifact@v7
         if: matrix.os == 'ubuntu-24.04' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish_snapshots)
         with:
@@ -238,7 +246,7 @@ jobs:
         with: { distribution: zulu, java-version: '25' }
       - name: Stage only the verified native release
         run: |
-          ./gradlew -PallNatives :ghostty-vt-natives:publishAllPublicationsToNativeStagingRepository
+          ./gradlew -PnativeRelease :ghostty-vt-natives:publishAllPublicationsToNativeStagingRepository
           versions=(build/staging-natives/dk/xam/ghostty/ghostty-vt-natives/*/)
           test "${#versions[@]}" = 1
           version=$(basename "${versions[0]}")

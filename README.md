@@ -261,12 +261,12 @@ For a view, replace `ghostty-vt` with `ghostty-javafx`, `ghostty-tamboui` or `gh
 </dependency>
 <dependency> <!-- native binary; use your platform's classifier -->
   <groupId>dk.xam.ghostty</groupId><artifactId>ghostty-vt-natives</artifactId>
-  <version>1.0.1-1</version><classifier>osx-aarch64</classifier><scope>runtime</scope>
+  <version>0.1.0-SNAPSHOT</version><classifier>osx-aarch64</classifier><scope>runtime</scope>
 </dependency>
 ```
 
 Gradle: `implementation("dk.xam.ghostty:ghostty-vt:0.1.0-SNAPSHOT")` and
-`runtimeOnly("dk.xam.ghostty:ghostty-vt-natives:1.0.1-1:osx-aarch64")`.
+`runtimeOnly("dk.xam.ghostty:ghostty-vt-natives:0.1.0-SNAPSHOT:osx-aarch64")`.
 
 Gradle users with a local Maven build need `mavenLocal()` in their repositories.
 
@@ -287,9 +287,7 @@ JavaFX 27 has no Windows ARM64 graphics artifact. For JavaFX on Windows on Arm,
 use an x64 JDK and `windows-x86_64` natives.
 
 Without a classifier, the JAR contains all platforms staged at build time:
-normally just the host locally, or all six in the native Maven release.
-The native version tracks the upstream library and our build number, independently
-of Java snapshots. The FFM bindings still follow the Java version.
+normally just the host locally, or all six in the public native snapshot.
 
 Pass the native-access flag to the JVM:
 

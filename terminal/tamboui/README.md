@@ -13,7 +13,7 @@ Type `exit` to return to your original shell.
 ```java
 //JAVA 25+
 //DEPS dk.xam.ghostty:ghostty-tamboui:0.1.0-SNAPSHOT
-//DEPS dk.xam.ghostty:ghostty-vt-natives:1.0.1-1
+//DEPS dk.xam.ghostty:ghostty-vt-natives:0.1.0-SNAPSHOT
 //DEPS dev.tamboui:tamboui-toolkit:0.7.0
 //DEPS dev.tamboui:tamboui-jline3-backend:0.7.0
 //DEPS dk.xam.ghostty:ghostty-pty:0.1.0-SNAPSHOT
