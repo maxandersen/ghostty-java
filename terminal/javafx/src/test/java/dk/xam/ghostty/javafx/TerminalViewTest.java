@@ -74,6 +74,37 @@ class TerminalViewTest {
         test.get(15, TimeUnit.SECONDS);
     }
 
+    @Test void fixedViewForwardsClicksInSharedPixelsWithoutChangingCellQueries() throws Exception {
+        var test = new FutureTask<Void>(() -> {
+            try (var t = GhosttyTerminal.create(80, 24)) {
+                t.resize(80, 24, 8, 16);
+                var out = new java.io.ByteArrayOutputStream();
+                t.effects().onWritePty(out::writeBytes);
+                try (var view = new TerminalView(t)) {
+                    view.setAutoResize(false);
+                    view.setMouseTarget(out::writeBytes);
+                    view.setFontSize(24);
+                    t.write("\033[?1002h\033[?1016h\033[16t");
+                    double x = 40.5 * view.cellWidth(), y = 12.5 * view.cellHeight();
+                    view.fireEvent(pointer(MOUSE_PRESSED, x, y));
+                    view.fireEvent(pointer(MOUSE_RELEASED, x, y));
+                    assertEquals("\033[6;16;8t\033[<0;324;200M\033[<0;324;200m", out.toString());
+
+                    out.reset();
+                    t.resize(80, 24, 10, 20);
+                    view.refresh();
+                    view.fireEvent(pointer(MOUSE_PRESSED, x, y));
+                    view.setMouseTarget(null);
+                    view.fireEvent(pointer(MOUSE_RELEASED, x, y));
+                    assertEquals("\033[<0;405;250M", out.toString());
+                }
+            }
+            return null;
+        });
+        Platform.runLater(test);
+        test.get(15, TimeUnit.SECONDS);
+    }
+
     @Test void kittyPngRepliesAndPreservesStraightAlpha() {
         try (var t = GhosttyTerminal.create(8, 4)) {
             t.graphics().setStorageLimit(1024 * 1024);

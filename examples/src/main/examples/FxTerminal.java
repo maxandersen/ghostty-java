@@ -20,7 +20,6 @@ import javafx.scene.Scene;
 import javafx.scene.input.InputEvent;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
-import javafx.scene.input.MouseEvent;
 import javafx.stage.Stage;
 
 /** Run with no arguments for a shell, or pass a command and its arguments. */
@@ -84,13 +83,10 @@ public final class FxTerminal {
 
         private void wireInput() {
             var keys = new TerminalKeys(session.terminal().input());
-            var mouse = view.mouse();
+            view.setMouseTarget(session::send);
             view.setFocusTraversable(true);
             view.focusedProperty().addListener((_, _, focused) -> {
-                if (!focused) {
-                    keys.reset();
-                    mouse.reset();
-                }
+                if (!focused) keys.reset();
             });
             view.setPasteTarget(session::send, _ -> false); // Reject unsafe pastes.
             view.addEventHandler(KeyEvent.ANY, event -> {
@@ -100,20 +96,6 @@ public final class FxTerminal {
                 } else {
                     send(event, keys.encode(event));
                 }
-            });
-            view.addEventHandler(MouseEvent.ANY, event -> {
-                var bytes = mouse.encode(event, event.isShiftDown());
-                if (bytes == null && mouse.select(event)) {
-                    view.refresh();
-                    event.consume();
-                } else {
-                    send(event, bytes);
-                }
-            });
-            view.setOnScroll(event -> {
-                var bytes = mouse.encode(event, event.isShiftDown());
-                if (bytes != null && bytes.length == 0) view.refresh();
-                send(event, bytes);
             });
         }
 
