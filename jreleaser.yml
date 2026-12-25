@@ -1,0 +1,22 @@
+project:
+  name: ghostty-java
+  description: Ghostty terminal emulation for Java
+  authors: [maxandersen]
+  license: MIT
+  java:
+    groupId: dk.xam.ghostty
+
+release:
+  github:
+    owner: maxandersen
+    name: ghostty-java
+
+deploy:
+  maven:
+    # Central Portal exposes a Maven-compatible endpoint for snapshots.
+    nexus2:
+      snapshots:
+        active: SNAPSHOT
+        snapshotUrl: https://central.sonatype.com/repository/maven-snapshots/
+        stagingRepositories:
+          - build/staging-deploy

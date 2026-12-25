@@ -39,7 +39,7 @@ Omit the native classifier for a single JAR covering all six platforms.
 
 ## Publishing snapshots
 
-After the platform and ABI checks pass, pushes to `main` publish all eight modules with Gradle.
+Gradle stages all eight modules and all six native classifiers on Linux. After the platform and ABI checks pass, JReleaser deploys that same staging repository to Central on pushes to `main`.
 To retry, run **ci → Run workflow** on `main` with **Publish to Central Portal snapshots** selected and native production off.
 Pull requests only publish to a local staging directory.
 
@@ -51,4 +51,4 @@ To inspect the same artifacts locally without credentials:
 ./gradlew -PallNatives publishAllPublicationsToStagingRepository
 ```
 
-The repository is under `build/staging-deploy/`. The remote repository is configured only with `-PallNatives` and a `-SNAPSHOT` version, so a host-only build cannot replace the universal native JAR.
+The repository is under `build/staging-deploy/`. Start with an empty staging directory. CI checks the staged POMs and classifiers before handing them to [JReleaser](../jreleaser.yml). Its `nexus2` deployer uses the Central Portal snapshot endpoint and is active only for `-SNAPSHOT` versions.
