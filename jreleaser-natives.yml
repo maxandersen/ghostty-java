@@ -1,0 +1,27 @@
+project:
+  name: ghostty-vt-natives
+  description: Prebuilt libghostty-vt libraries
+  authors: [maxandersen]
+  license: MIT
+  java:
+    groupId: dk.xam.ghostty
+
+release:
+  github:
+    owner: maxandersen
+    name: ghostty-java
+
+signing:
+  active: RELEASE
+  armored: true
+  mode: MEMORY
+
+deploy:
+  maven:
+    mavenCentral:
+      natives:
+        active: RELEASE
+        url: https://central.sonatype.com/api/v1/publisher
+        stagingRepositories:
+          - build/staging-natives
+        stage: UPLOAD

@@ -23,8 +23,8 @@ publishing {
             licenses { license { name = "MIT"; url = "https://spdx.org/licenses/MIT.html" } }
         }
     }
-    repositories.maven {
+    if (project.name != "ghostty-vt-natives") repositories.maven {
         name = "staging"
-        url = rootProject.layout.buildDirectory.dir("staging-deploy").get().asFile.toURI()
+        url = rootProject.layout.buildDirectory.dir("staging-snapshots").get().asFile.toURI()
     }
 }

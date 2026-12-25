@@ -32,7 +32,7 @@ The [core](core/) contains two Java modules and a native library package:
 
 ### Try it with JBang
 
-[Build once locally](#try-it), or use [public snapshots](docs/snapshots.md) with `jbang run --repos=https://central.sonatype.com/repository/maven-snapshots/ <example.java>`. Run the following [JBang](https://www.jbang.dev/) commands from the repository root after a local build.
+[Build once locally](#try-it), or use [public snapshots](docs/snapshots.md) with `jbang run --repos=central-portal-snapshots <example.java>`. Run the following [JBang](https://www.jbang.dev/) commands from the repository root after a local build.
 Each file in [examples](examples/src/main/examples/) runs on its own. For a quick native library check, run `jbang examples/src/main/examples/Smoke.java`.
 
 ```sh
@@ -287,7 +287,7 @@ JavaFX 27 has no Windows ARM64 graphics artifact. For JavaFX on Windows on Arm,
 use an x64 JDK and `windows-x86_64` natives.
 
 Without a classifier, the JAR contains all platforms staged at build time:
-normally just the host locally, or all six in the snapshot publishing workflow.
+normally just the host locally, or all six in the public native snapshot.
 
 Pass the native-access flag to the JVM:
 
