@@ -1,0 +1,64 @@
+name: Conda native compatibility
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/conda-natives.yml
+      - third_party/ghostty.properties
+      - core/natives/**
+
+permissions:
+  contents: read
+
+# Test candidates in isolated workspaces. Never publish them as release artifacts.
+jobs:
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+        variant: [original, strip-debug, strip-unneeded]
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+            package: linux-64/libghostty-vt-1.0.1-h862dfd4_0.conda
+            sha256: 64f1f52a69c9d5ccc780e07f5d052f33d48d1021c582bce55057da3e80ceb41b
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+            package: linux-aarch64/libghostty-vt-1.0.1-h551d7ce_0.conda
+            sha256: 302d524b9fc7e1a3c6c8d5d90aa84cce0d9f831a842874c9c388ac5bd5614958
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@v6
+        with: { distribution: zulu, java-version: '25' }
+      - name: Verify the Conda package and stage the candidate
+        env:
+          PACKAGE: ${{ matrix.package }}
+          SHA256: ${{ matrix.sha256 }}
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          test "$(uname -m)" = '${{ matrix.arch }}'
+          mkdir -p native-build/linux-${{ matrix.arch }}
+          cd native-build/linux-${{ matrix.arch }}
+          curl -fsSL --retry 3 "https://conda.anaconda.org/conda-forge/$PACKAGE" -o "$RUNNER_TEMP/vt.conda"
+          echo "$SHA256  $RUNNER_TEMP/vt.conda" | sha256sum -c -
+          unzip -p "$RUNNER_TEMP/vt.conda" 'pkg-*.tar.zst' > "$RUNNER_TEMP/pkg.tar.zst"
+          tar --zstd -xOf "$RUNNER_TEMP/pkg.tar.zst" lib/libghostty-vt.so.1.0.1 > libghostty-vt.so
+          if [ "$VARIANT" != original ]; then
+            strip=$(command -v llvm-strip || command -v llvm-strip-18)
+            "$strip" "--$VARIANT" libghostty-vt.so
+          fi
+          sha256sum libghostty-vt.so > libghostty-vt.so.sha256
+          file libghostty-vt.so
+          stat -c '%s bytes' libghostty-vt.so
+      - name: Test FFM and core with the bundled library
+        run: mvn -B -pl core/vt -am verify
+      - name: Smoke test the classifier JAR on Rocky Linux 8 (glibc 2.28)
+        run: |
+          jar=$(realpath core/natives/target/*-linux-${{ matrix.arch }}.jar)
+          docker run --rm --network none -v "$JAVA_HOME:/jdk:ro" -v "$PWD:/repo:ro" -v "$jar:/native.jar:ro" \
+            -w /repo rockylinux:8 /jdk/bin/java --enable-native-access=ALL-UNNAMED \
+            -cp 'core/ffm/target/classes:core/vt/target/classes:/native.jar' examples/src/main/examples/Smoke.java
