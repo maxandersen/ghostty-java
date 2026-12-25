@@ -32,7 +32,7 @@ The [core](core/) contains two Java modules and a native library package:
 
 ### Try it with JBang
 
-The snapshots aren't on Maven Central yet. [Build once locally](#try-it), then run these [JBang](https://www.jbang.dev/) commands from the repository root.
+[Build once locally](#try-it), or use [public snapshots](docs/snapshots.md) with `jbang run --repos=https://central.sonatype.com/repository/maven-snapshots/ <example.java>`. Run the following [JBang](https://www.jbang.dev/) commands from the repository root after a local build.
 Each file in [examples](examples/src/main/examples/) runs on its own. For a quick native library check, run `jbang examples/src/main/examples/Smoke.java`.
 
 ```sh
@@ -252,8 +252,7 @@ run `mvn -pl '!terminal/javafx,!examples' install`.
 
 ## Install
 
-Not on Maven Central yet. [Build locally](#try-it) or use a
-[GitHub Packages snapshot](docs/github-packages.md) once published.
+[Build locally](#try-it) or add the [Central Portal snapshots repository](docs/snapshots.md) to use the dependencies below. Snapshots aren't in the default Maven Central releases repository.
 For a view, replace `ghostty-vt` with `ghostty-javafx`, `ghostty-tamboui` or `ghostty-swing` in the dependencies below.
 
 ```xml
@@ -330,7 +329,7 @@ For native loading problems, include your OS, JDK architecture and the loader er
 
 Follow [Try it](#try-it) to build and run the tests before submitting a pull request.
 Regenerate bindings with `scripts/generate-bindings.sh` (jextract 25) and verify with `scripts/check-abi.sh`.
-Maintainers: [publishing snapshots](docs/github-packages.md#publishing-snapshots).
+Maintainers: [publishing snapshots](docs/snapshots.md#publishing-snapshots).
 
 ## License
 

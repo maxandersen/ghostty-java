@@ -11,7 +11,7 @@ on:
         type: boolean
         default: false
       publish_snapshots:
-        description: Publish Maven snapshots to GitHub Packages (main only)
+        description: Publish to Central Portal snapshots (main only)
         type: boolean
         default: false
 
@@ -39,6 +39,17 @@ jobs:
         run: |
           ./gradlew build smoke
           ./gradlew --offline smoke
+      - name: Check all snapshot publications without credentials
+        if: matrix.os == 'ubuntu-24.04'
+        run: |
+          ./gradlew -PallNatives publishAllPublicationsToStagingRepository
+          repo=build/staging-deploy/dk/xam/ghostty
+          for module in vt vt-ffm vt-natives terminal pty javafx swing tamboui; do
+            test -s "$repo/ghostty-$module"/*-SNAPSHOT/*.pom
+          done
+          for platform in {linux,osx,windows}-{x86_64,aarch64}; do
+            test -s "$repo/ghostty-vt-natives"/*-SNAPSHOT/*-"$platform".jar
+          done
       - name: Test without JavaFX on Windows ARM64
         if: matrix.os == 'windows-11-arm'
         shell: pwsh
@@ -208,40 +219,17 @@ jobs:
           if-no-files-found: error
 
   publish-snapshots:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_snapshots
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_snapshots && !inputs.native_release))
     needs: [prebuilt, bindings-up-to-date]
     runs-on: ubuntu-24.04
-    concurrency: github-packages-snapshots
-    permissions:
-      contents: read
-      packages: write
+    concurrency: central-snapshots
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
       - uses: actions/setup-java@v6
         with: { distribution: zulu, java-version: '25' }
-      - name: Assemble one snapshot from the six verified release assets
-        run: |
-          platforms=({osx,linux,windows}-{x86_64,aarch64})
-          ./gradlew -PallNatives stageNatives
-          cp -R core/natives/build/staged native-build
-          repo="$PWD/target/staging-deploy"
-          mvn -B -Prelease -pl '!examples' \
-            -DaltSnapshotDeploymentRepository="snapshots::file://$repo" clean deploy
-          for platform in "${platforms[@]}"; do
-            test -s "$repo"/dk/xam/ghostty/ghostty-vt-natives/*-SNAPSHOT/*-"$platform".jar
-          done
-          versions=("$repo"/dk/xam/ghostty/ghostty-vt-java-parent/*-SNAPSHOT)
-          test "${#versions[@]}" = 1
-          test -d "${versions[0]}"
-          echo "JRELEASER_PROJECT_VERSION=${versions[0]##*/}" >> "$GITHUB_ENV"
-      - name: Publish snapshots to GitHub Packages
-        uses: jreleaser/release-action@90ac653bb9c79d11179e65d81499f3f34527dcd5 # 2.5.0
-        with:
-          version: '1.27.0'
-          arguments: deploy
-          setup-java: 'false'
+      - name: Publish all modules and native classifiers to Central snapshots
         env:
-          JRELEASER_GITHUB_TOKEN: ${{ github.token }}
-          JRELEASER_DEPLOY_MAVEN_ARTIFACTORY_USERNAME: ${{ github.actor }}
-          JRELEASER_DEPLOY_MAVEN_ARTIFACTORY_PASSWORD: ${{ github.token }}
+          ORG_GRADLE_PROJECT_centralSnapshotsUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          ORG_GRADLE_PROJECT_centralSnapshotsPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+        run: ./gradlew --no-daemon -PallNatives publishAllPublicationsToCentralSnapshotsRepository
