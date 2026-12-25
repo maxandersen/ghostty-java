@@ -42,7 +42,10 @@ jobs:
       - name: Test without JavaFX on Windows ARM64
         if: matrix.os == 'windows-11-arm'
         shell: pwsh
-        run: .\gradlew.bat :ghostty-vt-ffm:test :ghostty-vt:build :ghostty-pty:build :ghostty-swing:build :ghostty-tamboui:build
+        run: |
+          .\gradlew.bat build
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          .\gradlew.bat --offline test
 
   native-and-test:
     if: github.event_name == 'workflow_dispatch' && inputs.native_release
