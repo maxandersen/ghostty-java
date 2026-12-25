@@ -5,6 +5,7 @@ target/
 build/
 .ghostty-src/
 native-build/
+native-release/
 .tools/
 *.iml
 .idea/

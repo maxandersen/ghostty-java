@@ -2,3 +2,4 @@
 core/ffm/src/main/java/dk/xam/ghostty/vt/ffm/generated/** linguist-generated=true
 terminal/pty/src/main/resources/shell-integration/** text eol=lf linguist-vendored=true
 terminal/pty/src/main/resources/META-INF/* text eol=lf linguist-vendored=true
+third_party/libghostty-vt/** text eol=lf linguist-vendored=true

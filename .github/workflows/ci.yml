@@ -2,6 +2,7 @@ name: ci
 
 on:
   push:
+    branches: ['**']
   pull_request:
   workflow_dispatch:
     inputs:
@@ -18,7 +19,33 @@ permissions:
   contents: read
 
 jobs:
+  prebuilt:
+    if: ${{ !inputs.native_release }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel, ubuntu-24.04, ubuntu-24.04-arm, windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@v6
+        with:
+          distribution: ${{ matrix.os == 'windows-11-arm' && 'microsoft' || 'zulu' }}
+          java-version: '25'
+      - name: Test the public release without Zig
+        if: matrix.os != 'windows-11-arm'
+        shell: bash
+        run: |
+          ./gradlew build smoke
+          ./gradlew --offline smoke
+      - name: Test without JavaFX on Windows ARM64
+        if: matrix.os == 'windows-11-arm'
+        shell: pwsh
+        run: .\gradlew.bat :ghostty-vt-ffm:test :ghostty-vt:build :ghostty-pty:build :ghostty-swing:build :ghostty-tamboui:build
+
   native-and-test:
+    if: github.event_name == 'workflow_dispatch' && inputs.native_release
     strategy:
       fail-fast: false
       matrix:
@@ -95,7 +122,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-2025,   windows: windows-x86_64,  distribution: temurin,   arch: x64 }
+          - { os: windows-2025,   windows: windows-x86_64,  distribution: zulu,   arch: x64 }
           - { os: windows-11-arm, windows: windows-aarch64, distribution: microsoft, arch: aarch64 }
     runs-on: ${{ matrix.os }}
     steps:
@@ -140,13 +167,17 @@ jobs:
         run: |
           scripts/update-shell-integration.sh
           git diff --exit-code -- terminal/pty/src/main/resources
-      - name: Build from source with Gradle, test, regenerate bindings and check exports
-        run: ./gradlew -PbuildNatives build smoke checkAbi
-      - name: Verify the offline source path
-        run: ./gradlew --offline -PbuildNatives smoke
+      - name: Regenerate bindings and check released exports
+        if: ${{ !inputs.native_release }}
+        run: ./gradlew checkAbi
+      - name: Test explicit source builds and check exports
+        if: inputs.native_release
+        run: |
+          ./gradlew -PbuildNatives build smoke checkAbi
+          ./gradlew --offline -PbuildNatives smoke
 
   native-release:
-    if: (github.event_name == 'workflow_dispatch' && inputs.native_release) || (github.event_name == 'push' && github.ref == 'refs/heads/native-releases')
+    if: github.event_name == 'workflow_dispatch' && inputs.native_release
     needs: [native-and-test, windows, bindings-up-to-date]
     runs-on: ubuntu-24.04
     permissions:
@@ -175,7 +206,7 @@ jobs:
 
   publish-snapshots:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_snapshots
-    needs: [native-and-test, windows, bindings-up-to-date]
+    needs: [prebuilt, bindings-up-to-date]
     runs-on: ubuntu-24.04
     concurrency: github-packages-snapshots
     permissions:
@@ -185,19 +216,12 @@ jobs:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
       - uses: actions/setup-java@v6
-        with: { distribution: temurin, java-version: '25' }
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: natives-*
-          path: artifacts
-      - name: Assemble one snapshot from the six tested native builds
+        with: { distribution: zulu, java-version: '25' }
+      - name: Assemble one snapshot from the six verified release assets
         run: |
           platforms=({osx,linux,windows}-{x86_64,aarch64})
-          mkdir -p native-build
-          for platform in "${platforms[@]}"; do
-            mv "artifacts/natives-$platform" "native-build/$platform"
-            (cd "native-build/$platform" && sha256sum -c -- *.sha256)
-          done
+          ./gradlew -PallNatives stageNatives
+          cp -R core/natives/build/staged native-build
           repo="$PWD/target/staging-deploy"
           mvn -B -Prelease -pl '!examples' \
             -DaltSnapshotDeploymentRepository="snapshots::file://$repo" clean deploy

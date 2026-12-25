@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Assemble the six tested CI artifacts, without rebuilding the libraries.
+# shellcheck source=scripts/common.sh
 source "$(dirname "$0")/common.sh"
 require_src
 notices="$ROOT/third_party/libghostty-vt"
@@ -30,6 +31,6 @@ for target in {linux,osx,windows}-{x86_64,aarch64}; do
   cp "$info" "$work/"
   (cd "$work/lib" && sha256sum -c "$lib.sha256")
   (cd "$work" && zip -qXr "$out/libghostty-vt-$GHOSTTY_VERSION-$target.zip" .)
-  rm -r "$work/lib"
+  rm -r "${work:?}/lib"
 done
-(cd "$out" && sha256sum *.zip > SHA256SUMS)
+(cd "$out" && sha256sum -- *.zip > SHA256SUMS)

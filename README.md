@@ -212,7 +212,7 @@ With JDK 25, run these from the repository root (`gradlew.bat` on Windows):
 jbang examples/src/main/examples/Smoke.java
 ```
 
-By default Gradle uses a checksum-pinned binary for your machine. **Until the first native release is published**, use `./gradlew -PbuildNatives build smoke publishToMavenLocal` on a fresh checkout. This provisions Zig and builds from verified sources. On macOS install Xcode Command Line Tools first. There's no automatic fallback to compilation or runtime download.
+Gradle downloads a checksum-pinned [native release](docs/native-build.md#native-releases) for your machine. No Zig or GitHub credentials required. To compile from verified sources instead, run `./gradlew -PbuildNatives build smoke publishToMavenLocal`. This provisions Zig. On macOS install Xcode Command Line Tools first. There's no automatic fallback to compilation or runtime download.
 
 For just the headless core use `./gradlew :ghostty-vt:build`. See [native builds](docs/native-build.md#gradle) for the offline cache, local mirrors and cross-compilation.
 

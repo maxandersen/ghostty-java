@@ -31,11 +31,10 @@ JAR from CI instead of a single-platform JAR.
 
 ## Publishing snapshots
 
-Before publishing native binaries, complete the [outstanding license review](../NOTICE) for statically linked dependencies.
+Snapshots consume the six [pinned native release archives](native-build.md#native-releases). Leave the native release candidate option unchecked.
 
 In GitHub Actions, choose **ci → Run workflow** on `main` and
 enable **Publish Maven snapshots to GitHub Packages**. Ordinary pushes and PRs
 never publish. After the test matrix passes, Maven stages the parent, libraries
 and six native builds in one deployment. JReleaser publishes only snapshots,
-using the job's `GITHUB_TOKEN` with `packages: write`. No personal token, GitHub
-release or Maven Central deployment is needed for publishing.
+using the job's `GITHUB_TOKEN` with `packages: write`. No personal token, Java release or Maven Central deployment is needed for publishing.
