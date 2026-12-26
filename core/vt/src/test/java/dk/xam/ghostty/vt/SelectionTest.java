@@ -50,6 +50,39 @@ class SelectionTest {
         }
     }
 
+    @Test void selectAllIncludesHistoryWithoutScrolling() {
+        try (var t = GhosttyTerminal.create(10, 3)) {
+            t.write("zero\r\none\r\ntwo\r\nthree\r\nfour");
+            var s = t.selection();
+            var history = t.scrollback();
+            s.selectAll();
+            assertEquals("zero\none\ntwo\nthree\nfour", s.text());
+            assertTrue(history.viewportAtBottom());
+        }
+    }
+
+    @Test void endpointsPreserveDirectionAndUseScreenRatherThanViewportRows() {
+        try (var t = GhosttyTerminal.create(10, 3)) {
+            t.write("zero\r\none\r\ntwo\r\nthree\r\nfour");
+            var s = t.selection();
+            assertNull(s.endpoints());
+            s.start(3, 2, Selection.Unit.CELL);
+            t.scrollback().scrollToTop();
+            s.extendTo(1, 0);
+            var endpoints = s.endpoints();
+            assertEquals(new Point(PointTag.SCREEN, 3, 4), endpoints.start());
+            assertEquals(new Point(PointTag.SCREEN, 1, 0), endpoints.end());
+            t.scrollback().scrollToBottom();
+            assertEquals(endpoints, s.endpoints());
+            assertTrue(s.adjust(Selection.Adjust.RIGHT));
+            assertEquals(new Point(PointTag.SCREEN, 2, 0), s.endpoints().end());
+            assertTrue(t.scrollback().viewportAtBottom());
+            s.clear();
+            assertNull(s.endpoints());
+            assertEquals(new Point(PointTag.SCREEN, 1, 0), endpoints.end());
+        }
+    }
+
     @Test void anchorStaysInHistoryWhenTheViewportMoves() {
         try (var t = GhosttyTerminal.create(10, 3)) {
             t.write("zero\r\none\r\ntwo\r\nthree\r\nfour");

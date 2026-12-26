@@ -22,6 +22,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import static dk.xam.ghostty.vt.ffm.generated.GhosttyVt.*;
 import static java.lang.foreign.ValueLayout.*;
@@ -193,12 +194,28 @@ public final class GhosttyTerminal implements AutoCloseable {
 
     long renderRevision() { return gridRevision + selectionRevision; }
 
-    void enterMutating(String op) {
+    /**
+     * Run a short sequence of terminal operations under one lock, excluding concurrent
+     * writes, resizes and close. Nested terminal calls are allowed. Do not block, call
+     * render-state methods (they take a separate lock), or invoke this from a native
+     * callback. Exceptions release the lock but do not roll back earlier operations.
+     */
+    public <T> T withLock(Supplier<T> action) {
+        enterUnlessInCallback("withLock");
+        try { return action.get(); }
+        finally { exit(); }
+    }
+
+    private void enterUnlessInCallback(String op) {
         enter();
         if (callbackDepth > 0) {
             lock.unlock();
             throw new IllegalStateException(op + "() called from inside a terminal callback; libghostty-vt is not reentrant");
         }
+    }
+
+    void enterMutating(String op) {
+        enterUnlessInCallback(op);
         gridRevision++;
     }
 

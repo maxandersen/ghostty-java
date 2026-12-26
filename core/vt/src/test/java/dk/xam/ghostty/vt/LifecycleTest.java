@@ -52,9 +52,35 @@ class LifecycleTest {
         assertThrows(IllegalStateException.class, t::title);
         assertThrows(IllegalStateException.class, t::createRenderState);
         assertThrows(IllegalStateException.class, () -> t.withNativeHandle(h -> {}));
+        assertThrows(IllegalStateException.class, () -> t.withLock(() -> 1));
         assertThrows(IllegalStateException.class, rs::update);
         assertThrows(StaleViewException.class, row::text);
         rs.close(); // still idempotent
+    }
+
+    @Test
+    void compoundOperationsKeepTheTerminalLockedAcrossNestedCalls() throws Exception {
+        try (var t = GhosttyTerminal.create(10, 3)) {
+            var writer = Thread.ofVirtual().unstarted(() -> t.write("x"));
+            long revision = t.gridRevision;
+            int column = t.withLock(() -> {
+                writer.start();
+                long deadline = System.nanoTime() + 5_000_000_000L;
+                while (!t.lock.hasQueuedThread(writer) && writer.isAlive() && System.nanoTime() < deadline)
+                    Thread.yield();
+                assertTrue(t.lock.hasQueuedThread(writer));
+                assertEquals(10, t.columns());
+                assertEquals(revision, t.gridRevision);
+                return t.cursorX();
+            });
+            assertEquals(0, column);
+            assertTrue(writer.join(java.time.Duration.ofSeconds(5)));
+            assertEquals(1, t.cursorX());
+            assertThrows(IllegalArgumentException.class, () -> t.withLock(() -> {
+                throw new IllegalArgumentException();
+            }));
+            assertFalse(t.lock.isHeldByCurrentThread());
+        }
     }
 
     @Test

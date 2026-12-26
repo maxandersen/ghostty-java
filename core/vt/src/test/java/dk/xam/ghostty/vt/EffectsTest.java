@@ -124,6 +124,9 @@ class EffectsTest {
             t.effects().onBell(() -> t.write("nope"));
             GhosttyCallbackException e = assertThrows(GhosttyCallbackException.class, () -> t.write("\u0007"));
             assertInstanceOf(IllegalStateException.class, e.getCause());
+            t.effects().onBell(() -> t.withLock(t::columns));
+            e = assertThrows(GhosttyCallbackException.class, () -> t.write("\u0007"));
+            assertInstanceOf(IllegalStateException.class, e.getCause());
             t.effects().onBell(t::close);
             e = assertThrows(GhosttyCallbackException.class, () -> t.write("\u0007"));
             assertInstanceOf(IllegalStateException.class, e.getCause());

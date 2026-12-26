@@ -1,5 +1,6 @@
 package dk.xam.ghostty.vt;
 
+import dk.xam.ghostty.vt.ffm.generated.GhosttyPointCoordinate;
 import dk.xam.ghostty.vt.ffm.generated.GhosttySelection;
 import dk.xam.ghostty.vt.ffm.generated.GhosttyTerminalSelectLineOptions;
 import dk.xam.ghostty.vt.ffm.generated.GhosttyTerminalSelectWordOptions;
@@ -55,6 +56,44 @@ public final class Selection {
                 install(s);
             }
         } finally { t.exit(); }
+    }
+
+    /** Select all content on the active screen, including history, without moving the viewport. */
+    public void selectAll() {
+        t.enter();
+        try (var a = Arena.ofConfined()) {
+            var selection = GhosttySelection.allocate(a);
+            int result = ghostty_terminal_select_all(t.handle(), selection);
+            if (result == GHOSTTY_NO_VALUE()) install(MemorySegment.NULL);
+            else {
+                check(result, "ghostty_terminal_select_all");
+                install(selection);
+            }
+        } finally { t.exit(); }
+    }
+
+    /** Inclusive endpoints in selection order, not sorted into reading order. */
+    public record Endpoints(Point start, Point end) {}
+
+    /**
+     * Snapshot both endpoints in {@link PointTag#SCREEN} coordinates, or null if nothing is selected.
+     * The coordinates do not track later writes, history eviction or reflow.
+     */
+    public Endpoints endpoints() {
+        t.enter();
+        try (var a = Arena.ofConfined()) {
+            var s = current(a);
+            if (s == null) return null;
+            var out = GhosttyPointCoordinate.allocate(a);
+            return new Endpoints(point(GhosttySelection.start(s), out), point(GhosttySelection.end(s), out));
+        } finally { t.exit(); }
+    }
+
+    private Point point(MemorySegment ref, MemorySegment out) {
+        check(ghostty_terminal_point_from_grid_ref(t.handle(), ref, GHOSTTY_POINT_TAG_SCREEN(), out),
+                "ghostty_terminal_point_from_grid_ref");
+        return new Point(PointTag.SCREEN, Short.toUnsignedInt(GhosttyPointCoordinate.x(out)),
+                Integer.toUnsignedLong(GhosttyPointCoordinate.y(out)));
     }
 
     /** Move the end without losing an anchor that has scrolled out of view. */
