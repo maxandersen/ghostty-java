@@ -104,6 +104,37 @@ class TerminalMouseTest {
         }
     }
 
+    private static ScrollEvent pixels(double delta, double total, boolean inertia) {
+        return new ScrollEvent(ScrollEvent.SCROLL, 15, 25, 15, 25,
+                false, false, false, false, false, inertia, 0, delta, 0, total, 40, 40,
+                ScrollEvent.HorizontalTextScrollUnits.NONE, 0,
+                ScrollEvent.VerticalTextScrollUnits.NONE, 0, 0, null);
+    }
+
+    @Test void aWheelTickIsIndependentOfFontHeightButTrackpadPixelsAccumulate() {
+        try (var t = GhosttyTerminal.create(8, 4)) {
+            var mouse = new TerminalMouse(t, () -> {});
+            mouse.resize(80, 80, 10, 20);
+            t.write("row\r\n".repeat(20));
+            var history = t.scrollback();
+            long bottom = history.scrollbar().offset();
+            mouse.encode(pixels(40, 40, false), false);
+            assertEquals(bottom - 1, history.scrollbar().offset());
+            mouse.encode(pixels(120, 120, false), false);
+            assertEquals(bottom - 4, history.scrollbar().offset());
+            mouse.scrolling(true);
+            mouse.encode(pixels(6, 6, false), false);
+            mouse.scrolling(false);
+            assertEquals(bottom - 4, history.scrollbar().offset());
+            mouse.encode(pixels(14, 14, true), false);
+            assertEquals(bottom - 5, history.scrollbar().offset());
+            t.write("\033[?1000h\033[?1006h");
+            assertEquals(0, mouse.encode(pixels(6, 48, false), false).length);
+            assertEquals("\033[<65;2;2M", new String(mouse.encode(pixels(-40, -40, false), false), UTF_8));
+            assertEquals(bottom - 5, history.scrollbar().offset());
+        }
+    }
+
     @Test void scrollHistoryOrReportWheelButNeverBoth() {
         try (var t = GhosttyTerminal.create(8, 4)) {
             var mouse = new TerminalMouse(t, () -> {});

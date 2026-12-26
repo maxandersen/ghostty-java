@@ -393,6 +393,8 @@ public final class TerminalView extends Region implements AutoCloseable {
     public TerminalMouse mouse() {
         if (mouse == null) {
             mouse = new TerminalMouse(terminal, this::refresh);
+            addEventFilter(ScrollEvent.SCROLL_STARTED, _ -> mouse.scrolling(true));
+            addEventFilter(ScrollEvent.SCROLL_FINISHED, _ -> mouse.scrolling(false));
             mouse.origin(grid.getLayoutX(), grid.getLayoutY());
             resizeMouse();
             focusedProperty().addListener((_, _, focused) -> { if (!focused) mouse.reset(); });

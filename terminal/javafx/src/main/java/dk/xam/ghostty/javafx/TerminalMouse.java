@@ -34,7 +34,12 @@ public final class TerminalMouse {
     }
     private byte[] lastMotion;
     private double remainder;
-    private boolean reporting;
+    private boolean reporting, scrolling;
+
+    void scrolling(boolean active) {
+        scrolling = active;
+        if (active) remainder = 0;
+    }
 
     TerminalMouse(GhosttyTerminal terminal, Runnable refresh) {
         this.terminal = terminal;
@@ -66,6 +71,7 @@ public final class TerminalMouse {
     /** Forget unfinished gestures on focus loss. */
     public void reset() {
         stopScrolling();
+        scrolling = false;
         pressed.clear();
         selection.reset();
         lastMotion = null;
@@ -156,6 +162,23 @@ public final class TerminalMouse {
         return bytes;
     }
 
+    private double rows(ScrollEvent event) {
+        double text = event.getTextDeltaY();
+        if (text != 0) {
+            if (event.getTextDeltaYUnits() == ScrollEvent.VerticalTextScrollUnits.LINES) return text;
+            if (event.getTextDeltaYUnits() == ScrollEvent.VerticalTextScrollUnits.PAGES) return text * (height / cellHeight);
+        }
+        double delta = event.getDeltaY(), total = event.getTotalDeltaY();
+        // Trackpads send a gesture or accumulating totals. A wheel notch is a tick, not a cell height.
+        if (!scrolling && !event.isInertia() && event.getTouchCount() == 0
+                && (total == 0 || Math.abs(total - delta) < 1e-6) && event.getMultiplierY() > 0) {
+            remainder = 0; // A previous trackpad gesture must not cancel a wheel tick.
+            double ticks = delta / event.getMultiplierY();
+            return Math.copySign(Math.max(1, Math.abs(ticks)), ticks);
+        }
+        return delta / cellHeight;
+    }
+
     /** Scroll history unless the application requested tracking and the host allows it. */
     public byte[] encode(ScrollEvent event, boolean forceHistory) {
         if (event.isConsumed() || event.getEventType() != ScrollEvent.SCROLL || event.getDeltaY() == 0)
@@ -163,8 +186,7 @@ public final class TerminalMouse {
         boolean report = !forceHistory && terminal.mouseTracking();
         if (report != reporting) remainder = 0;
         reporting = report;
-        double lines = event.getTextDeltaYUnits() == ScrollEvent.VerticalTextScrollUnits.LINES
-                ? event.getTextDeltaY() : event.getDeltaY() / cellHeight;
+        double lines = rows(event);
         if (!Double.isFinite(lines)) return null;
         remainder += lines;
         int rows = (int) remainder;
