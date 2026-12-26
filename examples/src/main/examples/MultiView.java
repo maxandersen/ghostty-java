@@ -157,10 +157,7 @@ public final class MultiView {
 
     private void openSwing() {
         var frame = new JFrame("Swing · shared shell");
-        var view = new TerminalView(session.terminal(), session::send, (cols, rows) -> {
-            var size = frame.getContentPane().getSize();
-            session.resizePty(cols, rows, size.width, size.height);
-        });
+        var view = new TerminalView(session.terminal(), session::send);
         frame.setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
         frame.addWindowListener(new WindowAdapter() {
             @Override public void windowClosing(WindowEvent e) { closeSwing(); }

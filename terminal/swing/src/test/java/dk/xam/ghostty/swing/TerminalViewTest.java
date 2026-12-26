@@ -4,7 +4,8 @@ import dk.xam.ghostty.vt.GhosttyTerminal;
 import org.junit.jupiter.api.Test;
 
 import javax.swing.SwingUtilities;
-import java.awt.Dimension;
+import dk.xam.ghostty.terminal.TerminalSize;
+import java.awt.event.MouseEvent;
 import java.awt.Font;
 import java.awt.GraphicsEnvironment;
 import java.awt.event.KeyEvent;
@@ -20,8 +21,8 @@ class TerminalViewTest {
         SwingUtilities.invokeAndWait(() -> {
             var font = new Font(Font.MONOSPACED, Font.PLAIN, 20);
             try (var terminal = GhosttyTerminal.create(10, 2);
-                 var view = new TerminalView(terminal, _ -> {}, (c, r) -> {});
-                 var custom = new TerminalView(terminal, _ -> {}, (c, r) -> {}, font)) {
+                 var view = new TerminalView(terminal, _ -> {}, _ -> {});
+                 var custom = new TerminalView(terminal, _ -> {}, _ -> {}, font)) {
                 var families = GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames();
                 if (java.util.List.of(families).contains("JetBrainsMono Nerd Font Mono")) {
                     assertEquals("JetBrainsMono Nerd Font Mono", view.getFont().getFamily());
@@ -37,7 +38,7 @@ class TerminalViewTest {
         SwingUtilities.invokeAndWait(() -> {
             try (var terminal = GhosttyTerminal.create(4, 2)) {
                 terminal.setDefaultColors(0xffffff, 0x101010);
-                try (var view = new TerminalView(terminal, bytes -> {}, (cols, rows) -> {})) {
+                try (var view = new TerminalView(terminal, bytes -> {}, _ -> {})) {
                     view.setSize(view.getPreferredSize());
                     var image = new BufferedImage(view.getWidth(), view.getHeight(), BufferedImage.TYPE_INT_RGB);
                     var g = image.createGraphics();
@@ -87,15 +88,45 @@ class TerminalViewTest {
         }
     }
 
+    @Test void physicalCellsFollowMonitorScaleButPassiveViewsNeverResizeTheSession() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            var bytes = new ByteArrayOutputStream();
+            var sizes = new java.util.ArrayList<TerminalSize>();
+            try (var t = GhosttyTerminal.create(12, 4);
+                 var view = new TerminalView(t, bytes::writeBytes, sizes::add);
+                 var passive = new TerminalView(t, bytes::writeBytes)) {
+                t.effects().onWritePty(bytes::writeBytes);
+                view.setSize(view.getPreferredSize());
+                view.fit(1, 1);
+                var logical = sizes.getFirst();
+                view.fit(2, 2);
+                view.fit(2, 2);
+                assertEquals(2, sizes.size());
+                int w = logical.cellWidthPx(), h = logical.cellHeightPx();
+                assertEquals(new TerminalSize(12, 4, 2*w, 2*h), sizes.getLast());
+                passive.setSize(5*w, 2*h);
+                passive.doLayout();
+                var g = new BufferedImage(5*w, 2*h, BufferedImage.TYPE_INT_RGB).createGraphics();
+                try { passive.paint(g); } finally { g.dispose(); }
+                t.write("\033[?1003h\033[?1006h\033[?1016h\033[16t\033[14t");
+                passive.dispatchEvent(new MouseEvent(passive, MouseEvent.MOUSE_MOVED, 0, 0, 7, 9, 0, false));
+                assertEquals("\033[6;" + 2*h + ";" + 2*w + "t\033[4;" + 8*h + ";" + 24*w + "t\033[<35;14;18M", bytes.toString());
+                view.fit(1.25, 1.5);
+                assertEquals(TerminalSize.scaled(12, 4, w, h, 1.25, 1.5), sizes.getLast());
+            }
+        });
+    }
+
     @Test void resizesAndEncodesKeysUsingTerminalModes() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             var bytes = new ByteArrayOutputStream();
-            var size = new Dimension();
+            var sizes = new java.util.ArrayList<TerminalSize>();
             try (var terminal = GhosttyTerminal.create(80, 24);
-                 var view = new TerminalView(terminal, bytes::writeBytes, size::setSize)) {
+                 var view = new TerminalView(terminal, bytes::writeBytes, sizes::add)) {
                 view.setSize(view.getPreferredSize().width / 2, view.getPreferredSize().height / 2);
                 view.doLayout();
-                assertEquals(new Dimension(40, 12), size);
+                assertEquals(40, sizes.getFirst().columns());
+                assertEquals(12, sizes.getFirst().rows());
                 assertEquals(40, terminal.columns());
                 assertEquals(12, terminal.rows());
                 terminal.write("\033[?1h");

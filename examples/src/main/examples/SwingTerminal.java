@@ -13,7 +13,6 @@ import dk.xam.ghostty.terminal.KittyPng;
 
 import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
-import java.awt.Dimension;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.io.IOException;
@@ -31,11 +30,7 @@ public final class SwingTerminal {
         var session = new PtySession(80, 24);
         var terminal = session.terminal();
         terminal.graphics().setStorageLimit(32L << 20);
-        var cell = new Dimension();
-        var view = new TerminalView(terminal, session::send, (cols, rows) ->
-                session.resizePty(cols, rows, cols * cell.width, rows * cell.height));
-        var size = view.getPreferredSize();
-        cell.setSize(size.width / terminal.columns(), size.height / terminal.rows());
+        var view = new TerminalView(terminal, session::send, session::resizePty);
         var frame = new JFrame("Ghostty Swing");
         frame.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
         frame.addWindowListener(new WindowAdapter() {
