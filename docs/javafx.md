@@ -257,8 +257,11 @@ view.addEventHandler(ScrollEvent.SCROLL, event -> {
 ```
 
 The press determines who owns the drag and release. A tracked application gets
-vertical wheel reports instead of local scrolling. Without tracking, wheel input
-moves the native viewport. Call `mouse.select(event)` only for unhandled events
+vertical wheel reports instead of local scrolling. Without tracking, the alternate
+screen can request cursor keys for wheel input (DEC 1007). Otherwise wheel input
+moves the native viewport. Shift forces local history in all three cases.
+Trackpad deltas accumulate until a whole row is reached; discrete wheel ticks
+use the platform multiplier rather than the font height. Call `mouse.select(event)` only for unhandled events
 to opt into dragging, double-click word selection and triple-click line selection.
 Holding a local drag above or below the grid scrolls history and extends the
 selection until the pointer returns, the button is released or focus is reset.

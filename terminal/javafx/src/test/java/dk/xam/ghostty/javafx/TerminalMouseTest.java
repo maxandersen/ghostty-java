@@ -135,6 +135,24 @@ class TerminalMouseTest {
         }
     }
 
+    @Test void alternateScrollUsesApplicationCursorKeysOnlyWithoutMouseTracking() {
+        try (var t = GhosttyTerminal.create(8, 4)) {
+            var mouse = new TerminalMouse(t, () -> {});
+            mouse.resize(80, 80, 10, 20);
+            t.write("\033[?1049h\033[?1007h");
+            assertEquals("\033[A\033[A", new String(mouse.encode(wheel(2), false), UTF_8));
+            t.write("\033[?1h");
+            assertEquals("\033OB", new String(mouse.encode(wheel(-1), false), UTF_8));
+            assertEquals(0, mouse.encode(wheel(1), true).length);
+            t.write("\033[?1000h\033[?1006h");
+            assertEquals("\033[<64;2;2M", new String(mouse.encode(wheel(1), false), UTF_8));
+            t.write("\033[?1000l\033[?1007l");
+            assertEquals(0, mouse.encode(wheel(1), false).length);
+            t.write("\033[?1007h\033[?1049l");
+            assertEquals(0, mouse.encode(wheel(1), false).length);
+        }
+    }
+
     @Test void scrollHistoryOrReportWheelButNeverBoth() {
         try (var t = GhosttyTerminal.create(8, 4)) {
             var mouse = new TerminalMouse(t, () -> {});

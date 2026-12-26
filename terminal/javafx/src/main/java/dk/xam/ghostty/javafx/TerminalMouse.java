@@ -2,6 +2,7 @@ package dk.xam.ghostty.javafx;
 
 import dk.xam.ghostty.vt.GhosttyTerminal;
 import dk.xam.ghostty.terminal.SelectionGesture;
+import dk.xam.ghostty.terminal.WheelTarget;
 import dk.xam.ghostty.vt.TerminalInput;
 import dk.xam.ghostty.vt.TerminalInput.MouseAction;
 import javafx.animation.KeyFrame;
@@ -34,7 +35,8 @@ public final class TerminalMouse {
     }
     private byte[] lastMotion;
     private double remainder;
-    private boolean reporting, scrolling;
+    private boolean scrolling;
+    private WheelTarget wheelTarget;
 
     void scrolling(boolean active) {
         scrolling = active;
@@ -179,25 +181,27 @@ public final class TerminalMouse {
         return delta / cellHeight;
     }
 
-    /** Scroll history unless the application requested tracking and the host allows it. */
+    /** Scroll history, report wheel buttons or encode alternate-screen cursor keys. */
     public byte[] encode(ScrollEvent event, boolean forceHistory) {
         if (event.isConsumed() || event.getEventType() != ScrollEvent.SCROLL || event.getDeltaY() == 0)
             return null;
-        boolean report = !forceHistory && terminal.mouseTracking();
-        if (report != reporting) remainder = 0;
-        reporting = report;
+        var target = WheelTarget.resolve(terminal, forceHistory);
+        if (target != wheelTarget) remainder = 0;
+        wheelTarget = target;
         double lines = rows(event);
         if (!Double.isFinite(lines)) return null;
         remainder += lines;
         int rows = (int) remainder;
         remainder %= 1;
         if (rows == 0) return LOCAL;
-        if (!report) {
+        if (target == WheelTarget.HISTORY) {
             terminal.scrollback().scrollBy(-(long) rows);
             return LOCAL;
         }
         int mods = modifiers(event.isShiftDown(), event.isControlDown(), event.isAltDown(), event.isMetaDown());
-        var tick = encode(MouseAction.PRESS, rows > 0 ? 4 : 5, mods, event.getX() - left, event.getY() - top);
+        var tick = target == WheelTarget.CURSOR_KEYS
+                ? terminal.input().encodeKey((rows > 0 ? TerminalInput.Key.ARROW_UP : TerminalInput.Key.ARROW_DOWN).press(mods))
+                : encode(MouseAction.PRESS, rows > 0 ? 4 : 5, mods, event.getX() - left, event.getY() - top);
         lastMotion = null;
         // Bound each synthesized wheel burst, including accelerated trackpad deltas.
         int count = (int) Math.min(256, Math.abs((long) rows));
