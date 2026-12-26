@@ -1,5 +1,6 @@
 package dk.xam.ghostty.javafx;
 
+import dk.xam.ghostty.terminal.TerminalSize;
 import dk.xam.ghostty.vt.GhosttyTerminal;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
@@ -34,13 +35,13 @@ class TerminalViewTest {
                 root.applyCss();
                 assertEquals(80 * w + 16, view.prefWidth(-1));
                 assertEquals(24 * h + 13, view.prefHeight(-1));
-                var sizes = new java.util.ArrayList<TerminalView.TerminalSize>();
+                var sizes = new java.util.ArrayList<TerminalSize>();
                 view.setOnTerminalResize(sizes::add);
                 root.resize(12 * w + 17, 4 * h + 14);
                 root.layout();
                 assertEquals(12, t.columns());
                 assertEquals(4, t.rows());
-                assertEquals(java.util.List.of(new TerminalView.TerminalSize(12, 4, 12*w, 4*h)), sizes);
+                assertEquals(java.util.List.of(new TerminalSize(12, 4, w, h)), sizes);
                 t.write("\033[?1003h\033[?1006h\033[?1016h\033[48;2;200;30;20m ");
                 view.refresh();
                 assertEquals(0xffc81e14, view.snapshot(null, null).getPixelReader().getArgb(12, 8));
@@ -78,17 +79,19 @@ class TerminalViewTest {
         var test = new FutureTask<Void>(() -> {
             try (var t = GhosttyTerminal.create(80, 24); var view = new TerminalView(t)) {
                 int w = (int) view.cellWidth(), h = (int) view.cellHeight();
-                var sizes = new java.util.ArrayList<TerminalView.TerminalSize>();
+                var sizes = new java.util.ArrayList<TerminalSize>();
                 view.setOnTerminalResize(sizes::add);
                 view.setPadding(new javafx.geometry.Insets(5, 0, 0, 7));
+                assertTrue(view.isPhysicalPixels());
+                view.setPhysicalPixels(false);
                 view.outputScaleChanged(2, 2);
                 view.resize(12*w + 8, 4*h + 6);
                 view.layout();
-                assertEquals(new TerminalView.TerminalSize(12, 4, 12*w, 4*h), sizes.getLast());
+                assertEquals(new TerminalSize(12, 4, w, h), sizes.getLast());
                 var mouse = view.mouse();
                 view.setPhysicalPixels(true);
                 view.layout();
-                assertEquals(new TerminalView.TerminalSize(12, 4, 24*w, 8*h), sizes.getLast());
+                assertEquals(new TerminalSize(12, 4, 2*w, 2*h), sizes.getLast());
                 var out = new java.io.ByteArrayOutputStream();
                 t.effects().onWritePty(out::writeBytes);
                 t.write("\033[?1003h\033[?1006h\033[?1016h\033[16t\033[14t");
@@ -98,7 +101,7 @@ class TerminalViewTest {
                 view.outputScaleChanged(1.25, 1.5);
                 view.layout();
                 int cw = (int) Math.round(w * 1.25), ch = (int) Math.round(h * 1.5);
-                assertEquals(new TerminalView.TerminalSize(12, 4, 12*cw, 4*ch), sizes.getLast());
+                assertEquals(new TerminalSize(12, 4, cw, ch), sizes.getLast());
                 assertEquals("\033[<35;" + 2*cw + ";" + 2*ch + "M", move(mouse, 7 + 2*w, 5 + 2*h));
                 view.resize(0, 0);
                 view.outputScaleChanged(2, 2);
@@ -277,7 +280,6 @@ class TerminalViewTest {
                 assertEquals(bg, pixels.getArgb(2 * w + 2, 2 * h + 1));
 
                 view.resize(8 * w, 4 * h);
-                view.setPhysicalPixels(true);
                 view.outputScaleChanged(2, 2);
                 view.layout();
                 t.write("\033[1;1H\033_Ga=p,i=1,X=4,Y=6\033\\");
