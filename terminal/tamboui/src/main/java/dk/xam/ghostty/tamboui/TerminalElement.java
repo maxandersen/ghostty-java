@@ -13,6 +13,7 @@ import dev.tamboui.tui.event.MouseEvent;
 import dev.tamboui.tui.event.PasteEvent;
 import dk.xam.ghostty.pty.PtySession;
 import dk.xam.ghostty.pty.ShellIntegration;
+import dk.xam.ghostty.terminal.TerminalSize;
 import dk.xam.ghostty.terminal.TerminalStatus;
 import dk.xam.ghostty.terminal.TerminalTheme;
 
@@ -26,6 +27,7 @@ public final class TerminalElement extends StyledElement<TerminalElement> implem
     private final Map<String, String> env;
     private final String[] command;
     private PtySession session;
+    private int cellWidth, cellHeight;
     private ShellIntegration integration = ShellIntegration.AUTO;
     private TerminalWidget view;
     private TerminalTheme theme;
@@ -76,6 +78,17 @@ public final class TerminalElement extends StyledElement<TerminalElement> implem
         return this;
     }
 
+    /** Supply the enclosing terminal's measured pixels per cell, initially or on a scale change. */
+    public TerminalElement cellPixels(int width, int height) {
+        if (width <= 0 || height <= 0) throw new IllegalArgumentException("Invalid cell dimensions");
+        if (closed) throw new IllegalStateException("Terminal closed");
+        if (width == cellWidth && height == cellHeight) return this;
+        if (session != null) session.resize(new TerminalSize(session.terminal().columns(), session.terminal().rows(), width, height));
+        cellWidth = width;
+        cellHeight = height;
+        return this;
+    }
+
     /** Configure shell startup before the first layout. */
     public TerminalElement shellIntegration(ShellIntegration mode) {
         if (session != null || closed) throw new IllegalStateException("Terminal already started or closed");
@@ -99,6 +112,7 @@ public final class TerminalElement extends StyledElement<TerminalElement> implem
 
     private void start(int cols, int rows) throws IOException {
         session = new PtySession(cols, rows).shellIntegration(integration);
+        if (cellWidth > 0) session.resize(new TerminalSize(cols, rows, cellWidth, cellHeight));
         if (theme != null) theme.applyTo(session.terminal());
         view = new TerminalWidget(session.terminal()).onLink(onLink);
         session.start(env, command);
@@ -119,7 +133,8 @@ public final class TerminalElement extends StyledElement<TerminalElement> implem
                 throw new UncheckedIOException(e);
             }
         } else if (session.terminal().columns() != area.width() || session.terminal().rows() != area.height()) {
-            session.resize(area.width(), area.height());
+            if (cellWidth == 0) session.resize(area.width(), area.height());
+            else session.resize(new TerminalSize(area.width(), area.height(), cellWidth, cellHeight));
         }
         if (!eof && session.isFinished()) {
             eof = true;

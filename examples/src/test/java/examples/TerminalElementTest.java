@@ -25,6 +25,31 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class TerminalElementTest {
     @Test @Timeout(10) @EnabledOnOs({OS.MAC, OS.LINUX})
+    void childReceivesHostPixelsAtStartupAfterScalingAndAfterLayout() throws Exception {
+        var buffer = Buffer.empty(Rect.of(50, 10));
+        var frame = Frame.forTesting(buffer);
+        var context = RenderContext.empty();
+        String query = "printf '\\033[16t'; reply=$(dd bs=1 count=10 2>/dev/null); echo \"cell:${reply#??}\"";
+        try (var child = new TerminalElement(Map.of(), "/bin/sh", "-c",
+                "stty raw -echo; for n in 1 2 3; do printf '%s:' $n; " + query
+                        + "; dd bs=1 count=1 >/dev/null 2>&1; done")
+                .cellPixels(10, 20)) {
+            var area = Rect.of(40, 8);
+            for (int i = 0; i < 3; i++) {
+                if (i == 1) child.cellPixels(18, 36);
+                if (i == 2) area = buffer.area();
+                child.render(frame, area, context);
+                if (i > 0) child.handleKeyEvent(KeyEvent.ofKey(KeyCode.ENTER), true);
+                String expected = (i + 1) + (i == 0 ? ":cell:6;20;10t" : ":cell:6;36;18t");
+                while (!buffer.toAnsiString().contains(expected)) {
+                    child.render(frame, area, context);
+                    Thread.sleep(10);
+                }
+            }
+        }
+    }
+
+    @Test @Timeout(10) @EnabledOnOs({OS.MAC, OS.LINUX})
     void embeddedCommandKeepsItsEnvironmentAndResizesWithoutRestarting() throws Exception {
         var buffer = Buffer.empty(Rect.of(50, 10));
         var frame = Frame.forTesting(buffer);

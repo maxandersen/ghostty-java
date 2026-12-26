@@ -24,6 +24,7 @@ import dev.tamboui.tui.event.MouseEventKind;
 import dev.tamboui.tui.event.PasteEvent;
 import dev.tamboui.tui.event.ResizeEvent;
 import dk.xam.ghostty.pty.PtySession;
+import dk.xam.ghostty.terminal.TerminalSize;
 import dk.xam.ghostty.terminal.KittyPng;
 import dk.xam.ghostty.tamboui.KittyOverlay;
 import dk.xam.ghostty.tamboui.TerminalWidget;
@@ -45,6 +46,7 @@ public class TamboTerminal {
     private final ArrayList<Pane> panes = new ArrayList<>();
     private final AtomicBoolean repaint = new AtomicBoolean(true);
     private Backend kitty;
+    private TerminalSize hostSize;
     private Layout root;
     private Pane active;
     private int nextId = 1;
@@ -72,6 +74,7 @@ public class TamboTerminal {
             KittyPng.install();
             kitty = tui.backend();
         }
+        hostSize = PtySession.hostSize().orElse(null);
         var size = tui.backend().size();
         active = new Pane(Rect.of(size.width(), size.height()), args);
         root = active;
@@ -97,6 +100,7 @@ public class TamboTerminal {
                 var event = tui.pollEvent(Duration.ofMillis(20));
                 if (event == null) continue;
                 if (event instanceof ResizeEvent) {
+                    hostSize = PtySession.hostSize().orElse(hostSize);
                     repaint.set(true);
                 } else if (pendingPaste != null) {
                     if (event instanceof KeyEvent key && key.isPress()) {
@@ -250,6 +254,7 @@ public class TamboTerminal {
         final TerminalWidget view;
         final KittyOverlay images = kitty == null ? null : new KittyOverlay(kitty);
         final PtySession session;
+        TerminalSize measured;
         Rect bounds;
 
         Pane(Rect bounds, String[] command) throws IOException {
@@ -258,6 +263,7 @@ public class TamboTerminal {
             session = new PtySession(cols, rows);
             terminal = session.terminal();
             try {
+                if (hostSize != null) resize(cols, rows);
                 if (images != null) terminal.graphics().setStorageLimit(32L << 20);
                 view = new TerminalWidget(terminal);
                 session.onOutput(() -> repaint.set(true));
@@ -266,6 +272,12 @@ public class TamboTerminal {
                 session.close();
                 throw e;
             }
+        }
+
+        void resize(int cols, int rows) {
+            measured = hostSize;
+            if (hostSize == null) session.resize(cols, rows);
+            else session.resize(new TerminalSize(cols, rows, hostSize.cellWidthPx(), hostSize.cellHeightPx()));
         }
 
         boolean finished() {
@@ -295,8 +307,8 @@ public class TamboTerminal {
         void draw(Frame frame) {
             var area = bounds.inner(Margin.uniform(1));
             if (area.isEmpty()) return;
-            if (area.width() != terminal.columns() || area.height() != terminal.rows()) {
-                session.resize(area.width(), area.height());
+            if (measured != hostSize || area.width() != terminal.columns() || area.height() != terminal.rows()) {
+                resize(area.width(), area.height());
             }
             String title = " " + id + " ";
             if (this == active) {

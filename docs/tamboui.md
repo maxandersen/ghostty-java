@@ -138,11 +138,21 @@ kitten icat --transfer-mode=stream docs/terminal.png
 Use direct transfers, not file paths or shared memory. Each child has its own
 32 MiB libghostty image store. The demo installs the same bounded ImageIO PNG
 decoder from `ghostty-terminal` as the other views, without loading JavaFX.
-The child sees an 8×16 logical cell. On macOS and Linux the demo also sets
-the PTY's pixel dimensions for tools like `icat`.
+The demo reads the enclosing terminal's grid and pixel dimensions from stdout
+with `PtySession.hostSize()` on macOS and Linux, at startup and on resize.
+It passes the resulting cell size to each child's model and PTY. When the OS
+doesn't report pixels or native access is unavailable, the fallback is 8×16.
+No escape queries compete with the host's input reader.
+
+For a Toolkit `TerminalElement`, supply the enclosing terminal's measurements
+before the first render and again when they change, even if the grid stays the same:
+
+```java
+PtySession.hostSize().ifPresent(host -> element.cellPixels(host.cellWidthPx(), host.cellHeightPx()));
+```
 
 For your own application, set a storage limit with `terminal.graphics().setStorageLimit(...)`
-and set the cell geometry with `terminal.resize(cols, rows, 8, 16)` before feeding
+and set the cell geometry with `terminal.resize(cols, rows, cellWidthPx, cellHeightPx)` before feeding
 output. PNG uploads need a [decoder](javafx.md#kitty-images-in-javafx) installed once at startup.
 Use one `dk.xam.ghostty.tamboui.KittyOverlay` per view:
 

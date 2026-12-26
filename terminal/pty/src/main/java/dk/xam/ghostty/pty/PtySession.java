@@ -36,6 +36,9 @@ public final class PtySession implements AutoCloseable {
     private int widthPx, heightPx;
     private volatile boolean closed;
 
+    /** Enclosing terminal's measured grid on macOS/Linux, empty if stdout supplies no pixel dimensions. */
+    public static Optional<TerminalSize> hostSize() { return UnixPty.hostSize(); }
+
     /** Start with logical 8×16 cells until the view supplies its measured size. */
     public PtySession(int columns, int rows) {
         terminal = GhosttyTerminal.create(columns, rows);

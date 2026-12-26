@@ -15,6 +15,14 @@ import static org.junit.jupiter.api.Assertions.*;
 @EnabledOnOs({OS.LINUX, OS.MAC})
 @Timeout(15)
 class PtySessionTest {
+    @Test void enclosingTerminalNeedsBothGridAndPixelDimensions() {
+        assertTrue(UnixPty.measuredSize(80, 24, 0, 0).isEmpty());
+        assertTrue(UnixPty.measuredSize(0, 24, 800, 480).isEmpty());
+        assertTrue(UnixPty.measuredSize(80, 24, 800, 0).isEmpty());
+        assertEquals(new dk.xam.ghostty.terminal.TerminalSize(80, 24, 10, 20),
+                UnixPty.measuredSize(80, 24, 801, 479).orElseThrow());
+    }
+
     @Test void terminalRepliesReachTheCommandWithoutAView() throws Exception {
         try (var session = new PtySession(32, 4)) {
             session.start(Map.of(), "/bin/sh", "-c",
