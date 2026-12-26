@@ -1,6 +1,7 @@
 package dk.xam.ghostty.javafx;
 
 import dk.xam.ghostty.terminal.KittyPlacements;
+import dk.xam.ghostty.terminal.TerminalSize;
 import dk.xam.ghostty.vt.CellStyle;
 import dk.xam.ghostty.vt.CellWidth;
 import dk.xam.ghostty.vt.Cursor;
@@ -95,9 +96,6 @@ public final class TerminalView extends Region implements AutoCloseable {
         };
     }
 
-    /** Whole cells and the pixels they occupy, excluding padding, borders and leftover space. */
-    public record TerminalSize(int columns, int rows, int widthPx, int heightPx) {}
-
     private final Group grid = new Group();
     private double fraction, viewportHeight;
     private long fractionalRow;
@@ -134,14 +132,14 @@ public final class TerminalView extends Region implements AutoCloseable {
     /** Logical pixels clipped from the top of the first row, for host hit testing. */
     public double scrollOffset() { return -grid.getTranslateY(); }
     private boolean autoResize = true;
-    private boolean usePhysicalPixels;
+    private boolean usePhysicalPixels = true;
     private double outputScaleX = 1, outputScaleY = 1;
     private TerminalSize fitted;
     private Consumer<TerminalSize> onTerminalResize;
 
     public boolean isPhysicalPixels() { return usePhysicalPixels; }
 
-    /** Report whole physical cell pixels when auto-fitting. Layout stays in JavaFX logical units. */
+    /** Physical pixels by default. Disable for logical pixel reports. Layout always uses logical units. */
     public void setPhysicalPixels(boolean enabled) {
         if (usePhysicalPixels == enabled) return;
         usePhysicalPixels = enabled;
@@ -189,14 +187,11 @@ public final class TerminalView extends Region implements AutoCloseable {
         if (autoResize && w > 0 && h > 0) {
             int cols = Math.clamp((int) (w / width), 1, 65535);
             int rows = Math.clamp((int) (h / height), 1, 65535);
-            // Round once per cell so the grid, CSI reports, Kitty and SGR 1016 agree.
-            int cw = usePhysicalPixels ? Math.max(1, (int) Math.round(width * outputScaleX)) : (int) width;
-            int ch = usePhysicalPixels ? Math.max(1, (int) Math.round(height * outputScaleY)) : (int) height;
-            int pw = cols * cw, ph = rows * ch;
-            if (fitted == null || fitted.columns() != cols || fitted.rows() != rows
-                    || fitted.widthPx() != pw || fitted.heightPx() != ph) {
-                terminal.resize(cols, rows, cw, ch);
-                fitted = new TerminalSize(cols, rows, pw, ph);
+            var size = TerminalSize.scaled(cols, rows, width, height,
+                    usePhysicalPixels ? outputScaleX : 1, usePhysicalPixels ? outputScaleY : 1);
+            if (!size.equals(fitted)) {
+                size.applyTo(terminal);
+                fitted = size;
                 refresh();
                 if (onTerminalResize != null) onTerminalResize.accept(fitted);
             }

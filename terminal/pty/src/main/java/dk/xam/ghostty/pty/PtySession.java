@@ -3,6 +3,7 @@ package dk.xam.ghostty.pty;
 import com.pty4j.PtyProcess;
 import com.pty4j.PtyProcessBuilder;
 import com.pty4j.WinSize;
+import dk.xam.ghostty.terminal.TerminalSize;
 import dk.xam.ghostty.terminal.TerminalStatus;
 import dk.xam.ghostty.vt.GhosttyTerminal;
 
@@ -138,8 +139,18 @@ public final class PtySession implements AutoCloseable {
 
     /** Resize both model and PTY for a cell-based view with no physical pixel metrics. */
     public void resize(int columns, int rows) {
-        terminal.resize(columns, rows, 8, 16);
-        resizePty(columns, rows, columns * 8, rows * 16);
+        resize(new TerminalSize(columns, rows, 8, 16));
+    }
+
+    /** Resize both model and PTY using measured cell dimensions. */
+    public void resize(TerminalSize size) {
+        size.applyTo(terminal);
+        resizePty(size);
+    }
+
+    /** Forward a sizing view's callback without resizing the model twice. */
+    public void resizePty(TerminalSize size) {
+        resizePty(size.columns(), size.rows(), size.widthPx(), size.heightPx());
     }
 
     /** Forward the grid and total pixel dimensions from a view that already resized the model. */
