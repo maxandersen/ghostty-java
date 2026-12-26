@@ -1,6 +1,7 @@
 package dk.xam.ghostty.pty;
 
 import com.pty4j.PtyProcess;
+import dk.xam.ghostty.terminal.TerminalSize;
 import com.pty4j.unix.UnixPtyProcess;
 
 import java.lang.foreign.Arena;
@@ -18,6 +19,32 @@ final class UnixPty {
         case "Linux" -> 0x5414L;
         default -> 0;
     };
+
+    private static final long TIOCGWINSZ = switch (System.getProperty("os.name")) {
+        case "Mac OS X" -> 0x40087468L;
+        case "Linux" -> 0x5413L;
+        default -> 0;
+    };
+
+    static Optional<TerminalSize> hostSize() {
+        if (TIOCGWINSZ == 0 || !UnixPty.class.getModule().isNativeAccessEnabled()) return Optional.empty();
+        try (var arena = Arena.ofConfined()) {
+            var size = arena.allocate(8, 2);
+            // Query stdout, not the input stream owned by the TUI event loop.
+            if ((int) LibC.IOCTL.invokeExact(1, TIOCGWINSZ, size) != 0) return Optional.empty();
+            return measuredSize(Short.toUnsignedInt(size.get(JAVA_SHORT, 2)), Short.toUnsignedInt(size.get(JAVA_SHORT, 0)),
+                    Short.toUnsignedInt(size.get(JAVA_SHORT, 4)), Short.toUnsignedInt(size.get(JAVA_SHORT, 6)));
+        } catch (Throwable failure) {
+            if (failure instanceof Error error) throw error;
+            return Optional.empty();
+        }
+    }
+
+    static Optional<TerminalSize> measuredSize(int columns, int rows, int width, int height) {
+        if (columns == 0 || rows == 0 || width < columns || height < rows) return Optional.empty();
+        return Optional.of(new TerminalSize(columns, rows,
+                Math.round((float) width / columns), Math.round((float) height / rows)));
+    }
 
     private static int descriptor(PtyProcess process) {
         if (TIOCSWINSZ == 0 || !UnixPty.class.getModule().isNativeAccessEnabled()) return -1;
