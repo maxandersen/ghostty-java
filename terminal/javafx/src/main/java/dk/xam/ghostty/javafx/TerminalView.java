@@ -102,6 +102,16 @@ public final class TerminalView extends Region implements AutoCloseable {
     private double fraction, viewportHeight;
     private long fractionalRow;
 
+    /** Opt into fractional trackpad scrolling and animated wheel notches for local history. */
+    public void setSmoothScrolling(boolean enabled) {
+        mouse().smoothScroll(enabled ? this::scrollBy : null);
+        if (!enabled && fraction != 0) {
+            fraction = 0;
+            state.setOverscanBelow(0);
+            refresh();
+        }
+    }
+
     /** Scroll by logical rows, positive toward live output. The partial row is local to this view. */
     public void scrollBy(double rows) {
         if (!Double.isFinite(rows)) throw new IllegalArgumentException("non-finite scroll distance");
@@ -114,6 +124,8 @@ public final class TerminalView extends Region implements AutoCloseable {
         if (start == target && fraction == 0) return;
         fractionalRow = (long) target;
         fraction = target - fractionalRow;
+        if (fraction < 1e-8) fraction = 0;
+        else if (1 - fraction < 1e-8) { fraction = 0; fractionalRow++; }
         state.setOverscanBelow(fraction == 0 ? 0 : 1);
         if (fractionalRow != bar.offset()) history.scrollBy(fractionalRow - bar.offset());
         refresh();
@@ -421,6 +433,7 @@ public final class TerminalView extends Region implements AutoCloseable {
             mouse.origin(grid.getLayoutX(), grid.getLayoutY() - scrollOffset());
             resizeMouse();
             focusedProperty().addListener((_, _, focused) -> { if (!focused) mouse.reset(); });
+            sceneProperty().addListener((_, _, scene) -> { if (scene == null) mouse.reset(); });
         }
         return mouse;
     }

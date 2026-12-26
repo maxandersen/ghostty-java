@@ -74,6 +74,39 @@ class TerminalViewTest {
         test.get(15, TimeUnit.SECONDS);
     }
 
+    @Test void smoothLocalWheelSettlesAndNeverReplaysTicksIntoAnApplication() throws Exception {
+        var test = new FutureTask<Void>(() -> {
+            try (var t = GhosttyTerminal.create(8, 3); var view = new TerminalView(t)) {
+                view.setSmoothScrolling(true);
+                var out = new java.io.ByteArrayOutputStream();
+                view.setMouseTarget(out::writeBytes);
+                t.write("row\r\n".repeat(12));
+                view.refresh();
+                var history = t.scrollback();
+                long bottom = history.scrollbar().offset();
+                view.fireEvent(TerminalMouseTest.pixels(40, 40, false));
+                assertEquals(bottom, history.scrollbar().offset(), "notch must not jump immediately");
+                waitForTicks(400);
+                assertEquals(bottom - 1, history.scrollbar().offset());
+                assertEquals(0, view.scrollOffset());
+                view.fireEvent(TerminalMouseTest.pixels(view.cellHeight() / 2, 60, true));
+                assertEquals(Math.round(view.cellHeight() / 2), view.scrollOffset());
+                view.fireEvent(TerminalMouseTest.pixels(40, 40, false));
+                t.write("\033[?1000h\033[?1006h");
+                waitForTicks(100);
+                assertEquals(0, out.size());
+                assertEquals(bottom - 2, history.scrollbar().offset());
+                view.fireEvent(TerminalMouseTest.pixels(40, 40, false));
+                assertTrue(out.toString().startsWith("\033[<64;"));
+                view.setSmoothScrolling(false);
+                assertEquals(0, view.scrollOffset());
+            }
+            return null;
+        });
+        Platform.runLater(test);
+        test.get(15, TimeUnit.SECONDS);
+    }
+
     @Test void aPartialScrollShowsTheNextRowWithoutResizingOrLeavingABlankStrip() throws Exception {
         var test = new FutureTask<Void>(() -> {
             try (var t = GhosttyTerminal.create(8, 3); var view = new TerminalView(t)) {

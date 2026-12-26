@@ -37,6 +37,46 @@ public final class TerminalMouse {
     private double remainder;
     private boolean scrolling;
     private WheelTarget wheelTarget;
+    private java.util.function.DoubleConsumer smoothScroll;
+    private Glide glide;
+
+    void smoothScroll(java.util.function.DoubleConsumer scroll) {
+        if (glide != null) glide.stop();
+        smoothScroll = scroll;
+        remainder = 0;
+    }
+
+    /** Only wheel notches need interpolation. Trackpads already supply their own inertia. */
+    private final class Glide extends javafx.animation.AnimationTimer {
+        private double remaining;
+        private long last;
+
+        void add(double rows) {
+            if (Math.signum(remaining) != Math.signum(rows)) remaining = 0;
+            remaining += rows;
+            start();
+        }
+
+        @Override public void handle(long now) {
+            if (terminal.isClosed() || WheelTarget.resolve(terminal, false) != WheelTarget.HISTORY) {
+                stop();
+                return;
+            }
+            double elapsed = last == 0 ? 16_000_000 : now - last;
+            last = now;
+            double step = Math.abs(remaining) < 0.02 ? remaining
+                    : remaining * (1 - Math.exp(-elapsed / 35_000_000));
+            remaining -= step;
+            smoothScroll.accept(step);
+            if (remaining == 0) stop();
+        }
+
+        @Override public void stop() {
+            super.stop();
+            last = 0;
+            remaining = 0;
+        }
+    }
 
     void scrolling(boolean active) {
         scrolling = active;
@@ -81,6 +121,7 @@ public final class TerminalMouse {
     }
 
     private void stopScrolling() {
+        if (glide != null) glide.stop();
         if (autoscroll != null) autoscroll.stop();
     }
 
@@ -164,16 +205,22 @@ public final class TerminalMouse {
         return bytes;
     }
 
-    private double rows(ScrollEvent event) {
+    private boolean discrete(ScrollEvent event) {
+        if (scrolling || event.isInertia() || event.getTouchCount() != 0) return false;
+        if (event.getTextDeltaYUnits() != ScrollEvent.VerticalTextScrollUnits.NONE)
+            return Math.abs(event.getTextDeltaY()) >= 1;
+        double total = event.getTotalDeltaY();
+        return total == 0 || Math.abs(total - event.getDeltaY()) < 1e-6;
+    }
+
+    private double rows(ScrollEvent event, boolean discrete) {
         double text = event.getTextDeltaY();
         if (text != 0) {
             if (event.getTextDeltaYUnits() == ScrollEvent.VerticalTextScrollUnits.LINES) return text;
             if (event.getTextDeltaYUnits() == ScrollEvent.VerticalTextScrollUnits.PAGES) return text * (height / cellHeight);
         }
-        double delta = event.getDeltaY(), total = event.getTotalDeltaY();
-        // Trackpads send a gesture or accumulating totals. A wheel notch is a tick, not a cell height.
-        if (!scrolling && !event.isInertia() && event.getTouchCount() == 0
-                && (total == 0 || Math.abs(total - delta) < 1e-6) && event.getMultiplierY() > 0) {
+        double delta = event.getDeltaY();
+        if (discrete && event.getMultiplierY() > 0) {
             remainder = 0; // A previous trackpad gesture must not cancel a wheel tick.
             double ticks = delta / event.getMultiplierY();
             return Math.copySign(Math.max(1, Math.abs(ticks)), ticks);
@@ -188,8 +235,20 @@ public final class TerminalMouse {
         var target = WheelTarget.resolve(terminal, forceHistory);
         if (target != wheelTarget) remainder = 0;
         wheelTarget = target;
-        double lines = rows(event);
+        boolean discrete = discrete(event);
+        double lines = rows(event, discrete);
         if (!Double.isFinite(lines)) return null;
+        if (smoothScroll != null && target == WheelTarget.HISTORY) {
+            if (discrete && !forceHistory) {
+                if (glide == null) glide = new Glide();
+                glide.add(-lines);
+            } else {
+                if (glide != null) glide.stop();
+                smoothScroll.accept(-lines);
+            }
+            return LOCAL;
+        }
+        if (glide != null) glide.stop();
         remainder += lines;
         int rows = (int) remainder;
         remainder %= 1;

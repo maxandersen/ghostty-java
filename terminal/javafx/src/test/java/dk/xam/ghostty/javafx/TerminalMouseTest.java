@@ -104,7 +104,7 @@ class TerminalMouseTest {
         }
     }
 
-    private static ScrollEvent pixels(double delta, double total, boolean inertia) {
+    static ScrollEvent pixels(double delta, double total, boolean inertia) {
         return new ScrollEvent(ScrollEvent.SCROLL, 15, 25, 15, 25,
                 false, false, false, false, false, inertia, 0, delta, 0, total, 40, 40,
                 ScrollEvent.HorizontalTextScrollUnits.NONE, 0,
