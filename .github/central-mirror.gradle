@@ -1,0 +1,12 @@
+// Apply to both the main build and buildSrc, including plugin dependencies.
+def centralMirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+beforeSettings { settings ->
+    settings.pluginManagement.repositories {
+        maven { url = centralMirror }
+        gradlePluginPortal()
+    }
+}
+// Register before the root build adds mavenCentral() to all subprojects.
+allprojects { project ->
+    project.repositories.maven { url = centralMirror }
+}
