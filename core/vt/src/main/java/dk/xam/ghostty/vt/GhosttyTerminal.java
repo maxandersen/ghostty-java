@@ -329,6 +329,8 @@ public final class GhosttyTerminal implements AutoCloseable {
             state.rows = rows;
             state.cellWidth = cellWidthPx;
             state.cellHeight = cellHeightPx;
+            // Do not answer a size query with the previous view's mouse geometry.
+            state.mouseWidth = state.mouseHeight = 0;
             throwPendingCallbackFailure();
         } finally {
             exit();
