@@ -104,6 +104,55 @@ class TerminalMouseTest {
         }
     }
 
+    static ScrollEvent pixels(double delta, double total, boolean inertia) {
+        return new ScrollEvent(ScrollEvent.SCROLL, 15, 25, 15, 25,
+                false, false, false, false, false, inertia, 0, delta, 0, total, 40, 40,
+                ScrollEvent.HorizontalTextScrollUnits.NONE, 0,
+                ScrollEvent.VerticalTextScrollUnits.NONE, 0, 0, null);
+    }
+
+    @Test void aWheelTickIsIndependentOfFontHeightButTrackpadPixelsAccumulate() {
+        try (var t = GhosttyTerminal.create(8, 4)) {
+            var mouse = new TerminalMouse(t, () -> {});
+            mouse.resize(80, 80, 10, 20);
+            t.write("row\r\n".repeat(20));
+            var history = t.scrollback();
+            long bottom = history.scrollbar().offset();
+            mouse.encode(pixels(40, 40, false), false);
+            assertEquals(bottom - 1, history.scrollbar().offset());
+            mouse.encode(pixels(120, 120, false), false);
+            assertEquals(bottom - 4, history.scrollbar().offset());
+            mouse.scrolling(true);
+            mouse.encode(pixels(6, 6, false), false);
+            mouse.scrolling(false);
+            assertEquals(bottom - 4, history.scrollbar().offset());
+            mouse.encode(pixels(14, 14, true), false);
+            assertEquals(bottom - 5, history.scrollbar().offset());
+            t.write("\033[?1000h\033[?1006h");
+            assertEquals(0, mouse.encode(pixels(6, 48, false), false).length);
+            assertEquals("\033[<65;2;2M", new String(mouse.encode(pixels(-40, -40, false), false), UTF_8));
+            assertEquals(bottom - 5, history.scrollbar().offset());
+        }
+    }
+
+    @Test void alternateScrollUsesApplicationCursorKeysOnlyWithoutMouseTracking() {
+        try (var t = GhosttyTerminal.create(8, 4)) {
+            var mouse = new TerminalMouse(t, () -> {});
+            mouse.resize(80, 80, 10, 20);
+            t.write("\033[?1049h\033[?1007h");
+            assertEquals("\033[A\033[A", new String(mouse.encode(wheel(2), false), UTF_8));
+            t.write("\033[?1h");
+            assertEquals("\033OB", new String(mouse.encode(wheel(-1), false), UTF_8));
+            assertEquals(0, mouse.encode(wheel(1), true).length);
+            t.write("\033[?1000h\033[?1006h");
+            assertEquals("\033[<64;2;2M", new String(mouse.encode(wheel(1), false), UTF_8));
+            t.write("\033[?1000l\033[?1007l");
+            assertEquals(0, mouse.encode(wheel(1), false).length);
+            t.write("\033[?1007h\033[?1049l");
+            assertEquals(0, mouse.encode(wheel(1), false).length);
+        }
+    }
+
     @Test void scrollHistoryOrReportWheelButNeverBoth() {
         try (var t = GhosttyTerminal.create(8, 4)) {
             var mouse = new TerminalMouse(t, () -> {});

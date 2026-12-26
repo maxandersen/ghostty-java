@@ -63,7 +63,7 @@ public final class RenderState implements AutoCloseable {
 
     long generation;
     private long gridRevision, renderRevision;
-    private boolean extraRow;
+    private int requestedBelow, nativeBelow, capturedBelow;
     private boolean closed;
     private boolean updated;
     private int cols, rows, cellWidthPx, cellHeightPx;
@@ -140,13 +140,15 @@ public final class RenderState implements AutoCloseable {
             terminal.enter();
             try {
                 if (respectHold && terminal.renderHeld()) return false;
-                if (updated && renderRevision != terminal.capturedRevision) {
-                    // Another renderer consumed our dirty rows. Changing the overscan request
-                    // forces vt 1.0.1 to rebuild the viewport; setting DIRTY_FULL only marks it.
+                // If another renderer consumed our dirty rows, toggle one private extra row.
+                // Changing overscan forces vt 1.0.1 to rebuild the viewport; DIRTY_FULL only marks it.
+                boolean missed = updated && renderRevision != terminal.capturedRevision;
+                if (missed || nativeBelow < requestedBelow || nativeBelow > requestedBelow + 1) {
+                    int below = nativeBelow == requestedBelow ? requestedBelow + 1 : requestedBelow;
                     GhosttyRenderStateOverscan.above(u64, (short) 0);
-                    GhosttyRenderStateOverscan.below(u64, (short) (extraRow ? 0 : 1));
+                    GhosttyRenderStateOverscan.below(u64, (short) below);
                     check(ghostty_render_state_set(state, GHOSTTY_RENDER_STATE_OPT_OVERSCAN(), u64), "OVERSCAN");
-                    extraRow = !extraRow;
+                    nativeBelow = below;
                 }
                 cellWidthPx = terminal.cellWidthPx();
                 cellHeightPx = terminal.cellHeightPx();
@@ -160,6 +162,11 @@ public final class RenderState implements AutoCloseable {
             }
             cols = getU16State(GHOSTTY_RENDER_STATE_DATA_COLS(), "COLS");
             rows = getU16State(GHOSTTY_RENDER_STATE_DATA_ROWS(), "ROWS");
+            capturedBelow = 0;
+            if (requestedBelow > 0) {
+                check(ghostty_render_state_get(state, GHOSTTY_RENDER_STATE_DATA_OVERSCAN(), u64), "OVERSCAN");
+                capturedBelow = Math.min(requestedBelow, Short.toUnsignedInt(GhosttyRenderStateOverscan.below(u64)));
+            }
             updated = true;
             return true;
         } finally {
@@ -185,7 +192,8 @@ public final class RenderState implements AutoCloseable {
             int n = 0;
             MemorySegment y = u64;
             while (ghostty_render_state_row_iterator_next_dirty(rowIter, y)) {
-                if (n < tmp.length) tmp[n++] = Short.toUnsignedInt(y.get(JAVA_SHORT, 0));
+                int index = Short.toUnsignedInt(y.get(JAVA_SHORT, 0));
+                if (index < rows && n < tmp.length) tmp[n++] = index;
             }
             iterRow = Integer.MAX_VALUE; // exhausted; next seek repopulates
             return new RenderDamage.Rows(java.util.Arrays.copyOf(tmp, n));
@@ -339,12 +347,31 @@ public final class RenderState implements AutoCloseable {
 
     // ------------------------------------------------------------------ rows
 
-    /** A borrowed view of viewport row {@code index}. Stale after the next update/close. */
+    /** Request additional rows below the viewport on the next capture, without scrolling it. */
+    public void setOverscanBelow(int count) {
+        if (count < 0 || count > 65534) throw new IllegalArgumentException("overscan must be 0..65534");
+        lock.lock();
+        try {
+            checkOpen();
+            requestedBelow = count;
+        } finally { lock.unlock(); }
+    }
+
+    /** Extra rows actually captured. Viewport dimensions, damage and row visitors exclude them. */
+    public int overscanBelow() {
+        lock.lock();
+        try {
+            checkReadable();
+            return capturedBelow;
+        } finally { lock.unlock(); }
+    }
+
+    /** Borrow a viewport row or a captured extra row starting at {@link #rows()}. Stale after update/close. */
     public TerminalRow row(int index) {
         lock.lock();
         try {
             checkReadable();
-            Objects.checkIndex(index, rows);
+            Objects.checkIndex(index, rows + capturedBelow);
             return new TerminalRow(this, generation, index);
         } finally {
             lock.unlock();
@@ -352,7 +379,7 @@ public final class RenderState implements AutoCloseable {
     }
 
     /**
-     * Visits every captured row top to bottom with one native pass. The {@link TerminalRow} passed
+     * Visits every viewport row top to bottom with one native pass. The {@link TerminalRow} passed
      * is valid inside the visitor (and until the next update) only.
      */
     public void forEachRow(Consumer<TerminalRow> visitor) {

@@ -2,6 +2,7 @@ package dk.xam.ghostty.javafx;
 
 import dk.xam.ghostty.vt.GhosttyTerminal;
 import dk.xam.ghostty.terminal.SelectionGesture;
+import dk.xam.ghostty.terminal.WheelTarget;
 import dk.xam.ghostty.vt.TerminalInput;
 import dk.xam.ghostty.vt.TerminalInput.MouseAction;
 import javafx.animation.KeyFrame;
@@ -34,7 +35,53 @@ public final class TerminalMouse {
     }
     private byte[] lastMotion;
     private double remainder;
-    private boolean reporting;
+    private boolean scrolling;
+    private WheelTarget wheelTarget;
+    private java.util.function.DoubleConsumer smoothScroll;
+    private Glide glide;
+
+    void smoothScroll(java.util.function.DoubleConsumer scroll) {
+        if (glide != null) glide.stop();
+        smoothScroll = scroll;
+        remainder = 0;
+    }
+
+    /** Only wheel notches need interpolation. Trackpads already supply their own inertia. */
+    private final class Glide extends javafx.animation.AnimationTimer {
+        private double remaining;
+        private long last;
+
+        void add(double rows) {
+            if (Math.signum(remaining) != Math.signum(rows)) remaining = 0;
+            remaining += rows;
+            start();
+        }
+
+        @Override public void handle(long now) {
+            if (terminal.isClosed() || WheelTarget.resolve(terminal, false) != WheelTarget.HISTORY) {
+                stop();
+                return;
+            }
+            double elapsed = last == 0 ? 16_000_000 : now - last;
+            last = now;
+            double step = Math.abs(remaining) < 0.02 ? remaining
+                    : remaining * (1 - Math.exp(-elapsed / 35_000_000));
+            remaining -= step;
+            smoothScroll.accept(step);
+            if (remaining == 0) stop();
+        }
+
+        @Override public void stop() {
+            super.stop();
+            last = 0;
+            remaining = 0;
+        }
+    }
+
+    void scrolling(boolean active) {
+        scrolling = active;
+        if (active) remainder = 0;
+    }
 
     TerminalMouse(GhosttyTerminal terminal, Runnable refresh) {
         this.terminal = terminal;
@@ -66,6 +113,7 @@ public final class TerminalMouse {
     /** Forget unfinished gestures on focus loss. */
     public void reset() {
         stopScrolling();
+        scrolling = false;
         pressed.clear();
         selection.reset();
         lastMotion = null;
@@ -73,6 +121,7 @@ public final class TerminalMouse {
     }
 
     private void stopScrolling() {
+        if (glide != null) glide.stop();
         if (autoscroll != null) autoscroll.stop();
     }
 
@@ -156,26 +205,62 @@ public final class TerminalMouse {
         return bytes;
     }
 
-    /** Scroll history unless the application requested tracking and the host allows it. */
+    private boolean discrete(ScrollEvent event) {
+        if (scrolling || event.isInertia() || event.getTouchCount() != 0) return false;
+        if (event.getTextDeltaYUnits() != ScrollEvent.VerticalTextScrollUnits.NONE)
+            return Math.abs(event.getTextDeltaY()) >= 1;
+        double total = event.getTotalDeltaY();
+        return total == 0 || Math.abs(total - event.getDeltaY()) < 1e-6;
+    }
+
+    private double rows(ScrollEvent event, boolean discrete) {
+        double text = event.getTextDeltaY();
+        if (text != 0) {
+            if (event.getTextDeltaYUnits() == ScrollEvent.VerticalTextScrollUnits.LINES) return text;
+            if (event.getTextDeltaYUnits() == ScrollEvent.VerticalTextScrollUnits.PAGES) return text * (height / cellHeight);
+        }
+        double delta = event.getDeltaY();
+        if (discrete && event.getMultiplierY() > 0) {
+            remainder = 0; // A previous trackpad gesture must not cancel a wheel tick.
+            double ticks = delta / event.getMultiplierY();
+            return Math.copySign(Math.max(1, Math.abs(ticks)), ticks);
+        }
+        return delta / cellHeight;
+    }
+
+    /** Scroll history, report wheel buttons or encode alternate-screen cursor keys. */
     public byte[] encode(ScrollEvent event, boolean forceHistory) {
         if (event.isConsumed() || event.getEventType() != ScrollEvent.SCROLL || event.getDeltaY() == 0)
             return null;
-        boolean report = !forceHistory && terminal.mouseTracking();
-        if (report != reporting) remainder = 0;
-        reporting = report;
-        double lines = event.getTextDeltaYUnits() == ScrollEvent.VerticalTextScrollUnits.LINES
-                ? event.getTextDeltaY() : event.getDeltaY() / cellHeight;
+        var target = WheelTarget.resolve(terminal, forceHistory);
+        if (target != wheelTarget) remainder = 0;
+        wheelTarget = target;
+        boolean discrete = discrete(event);
+        double lines = rows(event, discrete);
         if (!Double.isFinite(lines)) return null;
+        if (smoothScroll != null && target == WheelTarget.HISTORY) {
+            if (discrete && !forceHistory) {
+                if (glide == null) glide = new Glide();
+                glide.add(-lines);
+            } else {
+                if (glide != null) glide.stop();
+                smoothScroll.accept(-lines);
+            }
+            return LOCAL;
+        }
+        if (glide != null) glide.stop();
         remainder += lines;
         int rows = (int) remainder;
         remainder %= 1;
         if (rows == 0) return LOCAL;
-        if (!report) {
+        if (target == WheelTarget.HISTORY) {
             terminal.scrollback().scrollBy(-(long) rows);
             return LOCAL;
         }
         int mods = modifiers(event.isShiftDown(), event.isControlDown(), event.isAltDown(), event.isMetaDown());
-        var tick = encode(MouseAction.PRESS, rows > 0 ? 4 : 5, mods, event.getX() - left, event.getY() - top);
+        var tick = target == WheelTarget.CURSOR_KEYS
+                ? terminal.input().encodeKey((rows > 0 ? TerminalInput.Key.ARROW_UP : TerminalInput.Key.ARROW_DOWN).press(mods))
+                : encode(MouseAction.PRESS, rows > 0 ? 4 : 5, mods, event.getX() - left, event.getY() - top);
         lastMotion = null;
         // Bound each synthesized wheel burst, including accelerated trackpad deltas.
         int count = (int) Math.min(256, Math.abs((long) rows));

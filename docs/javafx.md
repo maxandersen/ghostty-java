@@ -265,8 +265,22 @@ view.addEventHandler(ScrollEvent.SCROLL, event -> {
 ```
 
 The press determines who owns the drag and release. A tracked application gets
-vertical wheel reports instead of local scrolling. Without tracking, wheel input
-moves the native viewport. Call `mouse.select(event)` only for unhandled events
+vertical wheel reports instead of local scrolling. Without tracking, the alternate
+screen can request cursor keys for wheel input (DEC 1007). Otherwise wheel input
+moves the native viewport. Shift forces local history in all three cases.
+By default trackpad deltas accumulate until a whole row is reached; discrete
+wheel ticks use the platform multiplier rather than the font height.
+
+Call `view.setSmoothScrolling(true)` to show partial rows during local trackpad
+scrolling and glide between wheel notches. Application mouse reports and cursor
+keys stay discrete. A host with its own animation can instead call
+`view.scrollBy(double rows)` on the FX thread (positive toward live output).
+The integer viewport belongs to the terminal, the fraction to this view.
+For custom hit testing add `view.scrollOffset()` to the pointer's grid-relative
+Y coordinate before dividing by the cell height. The built-in mouse handler
+already accounts for this offset.
+
+Call `mouse.select(event)` only for unhandled events
 to opt into dragging, double-click word selection and triple-click line selection.
 Holding a local drag above or below the grid scrolls history and extends the
 selection until the pointer returns, the button is released or focus is reset.

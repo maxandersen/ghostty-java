@@ -97,6 +97,40 @@ public final class TerminalView extends Region implements AutoCloseable {
     }
 
     private final Group grid = new Group();
+    private double fraction, viewportHeight;
+    private long fractionalRow;
+
+    /** Opt into fractional trackpad scrolling and animated wheel notches for local history. */
+    public void setSmoothScrolling(boolean enabled) {
+        mouse().smoothScroll(enabled ? this::scrollBy : null);
+        if (!enabled && fraction != 0) {
+            fraction = 0;
+            state.setOverscanBelow(0);
+            refresh();
+        }
+    }
+
+    /** Scroll by logical rows, positive toward live output. The partial row is local to this view. */
+    public void scrollBy(double rows) {
+        if (!Double.isFinite(rows)) throw new IllegalArgumentException("non-finite scroll distance");
+        if (state.isClosed()) throw new IllegalStateException("view is closed");
+        if (rows == 0) return;
+        var history = terminal.scrollback();
+        var bar = history.scrollbar();
+        double start = bar.offset() + (fractionalRow == bar.offset() ? fraction : 0);
+        double target = Math.clamp(start + rows, 0, bar.total() - bar.length());
+        if (start == target && fraction == 0) return;
+        fractionalRow = (long) target;
+        fraction = target - fractionalRow;
+        if (fraction < 1e-8) fraction = 0;
+        else if (1 - fraction < 1e-8) { fraction = 0; fractionalRow++; }
+        state.setOverscanBelow(fraction == 0 ? 0 : 1);
+        if (fractionalRow != bar.offset()) history.scrollBy(fractionalRow - bar.offset());
+        refresh();
+    }
+
+    /** Logical pixels clipped from the top of the first row, for host hit testing. */
+    public double scrollOffset() { return -grid.getTranslateY(); }
     private boolean autoResize = true;
     private boolean usePhysicalPixels = true;
     private double outputScaleX = 1, outputScaleY = 1;
@@ -139,7 +173,7 @@ public final class TerminalView extends Region implements AutoCloseable {
     }
 
     @Override protected double computePrefHeight(double w) {
-        return snappedTopInset() + canvas.getHeight() + snappedBottomInset();
+        return snappedTopInset() + viewportHeight + snappedBottomInset();
     }
 
     @Override protected void layoutChildren() {
@@ -147,7 +181,7 @@ public final class TerminalView extends Region implements AutoCloseable {
         double x = snappedLeftInset(), y = snappedTopInset();
         grid.setLayoutX(x);
         grid.setLayoutY(y);
-        if (mouse != null) mouse.origin(x, y);
+        if (mouse != null) mouse.origin(x, y - scrollOffset());
         double w = getWidth() - x - snappedRightInset();
         double h = getHeight() - y - snappedBottomInset();
         if (autoResize && w > 0 && h > 0) {
@@ -166,10 +200,11 @@ public final class TerminalView extends Region implements AutoCloseable {
         // An unattached, unsized view still produces a full-grid snapshot.
         boolean laidOut = getScene() != null || getWidth() > 0 || getHeight() > 0;
         grid.setVisible(!laidOut || (w > 0 && h > 0));
-        if (laidOut && grid.isVisible() && (w < canvas.getWidth() || h < canvas.getHeight())) {
+        if (scrollOffset() != 0 || laidOut && grid.isVisible() && (w < canvas.getWidth() || h < viewportHeight)) {
             var clip = grid.getClip() instanceof Rectangle r ? r : new Rectangle();
-            clip.setWidth(Math.max(0, w));
-            clip.setHeight(Math.max(0, h));
+            clip.setY(scrollOffset());
+            clip.setWidth(laidOut ? Math.max(0, w) : canvas.getWidth());
+            clip.setHeight(laidOut ? Math.clamp(h, 0, viewportHeight) : viewportHeight);
             grid.setClip(clip);
         } else grid.setClip(null);
     }
@@ -406,7 +441,7 @@ public final class TerminalView extends Region implements AutoCloseable {
         boolean sharedPixels = position != null && (!autoResize || usePhysicalPixels);
         int cw = sharedPixels ? state.cellWidthPx() : 0;
         int ch = sharedPixels ? state.cellHeightPx() : 0;
-        mouse.resize((int) canvas.getWidth(), (int) canvas.getHeight(), (int) width, (int) height,
+        mouse.resize((int) canvas.getWidth(), (int) viewportHeight, (int) width, (int) height,
                 cw > 0 ? cw : (int) width, ch > 0 ? ch : (int) height);
     }
 
@@ -414,9 +449,12 @@ public final class TerminalView extends Region implements AutoCloseable {
     public TerminalMouse mouse() {
         if (mouse == null) {
             mouse = new TerminalMouse(terminal, this::refresh);
-            mouse.origin(grid.getLayoutX(), grid.getLayoutY());
+            addEventFilter(ScrollEvent.SCROLL_STARTED, _ -> mouse.scrolling(true));
+            addEventFilter(ScrollEvent.SCROLL_FINISHED, _ -> mouse.scrolling(false));
+            mouse.origin(grid.getLayoutX(), grid.getLayoutY() - scrollOffset());
             resizeMouse();
             focusedProperty().addListener((_, _, focused) -> { if (!focused) mouse.reset(); });
+            sceneProperty().addListener((_, _, scene) -> { if (scene == null) mouse.reset(); });
         }
         return mouse;
     }
@@ -429,7 +467,8 @@ public final class TerminalView extends Region implements AutoCloseable {
             // A view first attached mid-hold still needs a grid for layout and input.
             if (canvas.getWidth() == 0) {
                 canvas.setWidth(terminal.columns() * width);
-                canvas.setHeight(terminal.rows() * height);
+                viewportHeight = terminal.rows() * height;
+                canvas.setHeight(viewportHeight);
                 cursor.setVisible(false);
             }
             retry = new AnimationTimer() {
@@ -466,7 +505,18 @@ public final class TerminalView extends Region implements AutoCloseable {
         var next = state.cursor();
         boolean moved = !next.equals(position);
         position = next;
-        double w = width * state.columns(), h = height * state.rows();
+        if (fraction != 0 && (state.overscanBelow() == 0 || terminal.scrollback().scrollbar().offset() != fractionalRow)) {
+            fraction = 0;
+            state.setOverscanBelow(0);
+        }
+        viewportHeight = height * state.rows();
+        double offset = Math.min(height - 1, Math.round(fraction * height));
+        if (offset != scrollOffset()) {
+            grid.setTranslateY(-offset);
+            if (mouse != null) mouse.origin(grid.getLayoutX(), grid.getLayoutY() - offset);
+            requestLayout();
+        }
+        double w = width * state.columns(), h = viewportHeight + (offset > 0 ? height : 0);
         if (canvas.getWidth() != w || canvas.getHeight() != h) {
             repaintAll = true;
             requestLayout();
@@ -481,6 +531,7 @@ public final class TerminalView extends Region implements AutoCloseable {
         } else {
             state.forEachDirtyRow(row -> paint(row, colors));
         }
+        if (offset > 0) paint(state.row(state.rows()), colors);
         paintImages(w, h);
         state.clean();
         if (moved && blink != null) {
@@ -803,6 +854,7 @@ public final class TerminalView extends Region implements AutoCloseable {
         state.close();
         canvas.setWidth(0);
         canvas.setHeight(0);
+        viewportHeight = 0;
         images = null;
         previousTextures = Map.of();
         onTerminalResize = null;
