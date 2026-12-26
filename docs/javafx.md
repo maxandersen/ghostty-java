@@ -40,7 +40,15 @@ borderPane.setCenter(view);
 ```
 
 The callback runs on the FX thread. Queue blocking work elsewhere. Pixel totals
-cover only the grid in JavaFX logical pixels, excluding insets and partial cells.
+cover only the grid, excluding insets and partial cells. The shared
+`dk.xam.ghostty.terminal.TerminalSize` reports physical pixels by default.
+Use `view.setPhysicalPixels(false)` for a backend that expects logical pixels.
+With a `PtySession`, pass `session::resizePty`. The view still fits whole logical
+cells, rounding each cell's scaled width and height once before multiplying by
+columns and rows. Moving between displays can therefore trigger a resize even
+when the grid dimensions stay the same. Size queries, Kitty images and pixel
+mouse reports use the same cell dimensions.
+
 Use `view.setAutoResize(false)` before layout for recordings or remote-controlled
 grids. In that mode call `terminal.resize(...)` and `view.refresh()` yourself;
 a smaller container clips the grid rather than reflowing it.

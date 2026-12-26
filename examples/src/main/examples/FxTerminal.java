@@ -11,6 +11,7 @@ import dk.xam.ghostty.javafx.TerminalKeys;
 import dk.xam.ghostty.javafx.TerminalView;
 import dk.xam.ghostty.pty.PtySession;
 import dk.xam.ghostty.terminal.KittyPng;
+import dk.xam.ghostty.terminal.TerminalSize;
 import java.io.IOException;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -32,7 +33,7 @@ public final class FxTerminal {
         private PtySession session;
         private TerminalView view;
         private Thread startup;
-        private TerminalView.TerminalSize pendingSize;
+        private TerminalSize pendingSize;
 
         @Override public void start(Stage stage) {
             KittyPng.install();
@@ -40,7 +41,7 @@ public final class FxTerminal {
             session.terminal().graphics().setStorageLimit(32L << 20);
             view = new TerminalView(session.terminal());
             view.setOnTerminalResize(size -> {
-                if (startup == null) resize(size);
+                if (startup == null) session.resizePty(size);
                 else pendingSize = size;
             });
             wireInput();
@@ -68,17 +69,13 @@ public final class FxTerminal {
                     session.start(Map.of(), command);
                     Platform.runLater(() -> {
                         startup = null;
-                        if (view != null && pendingSize != null) resize(pendingSize);
+                        if (view != null && pendingSize != null) session.resizePty(pendingSize);
                     });
                     session.completion().whenCompleteAsync((_, error) -> finish(stage, error), Platform::runLater);
                 } catch (IOException | RuntimeException error) {
                     Platform.runLater(() -> finish(stage, error));
                 }
             });
-        }
-
-        private void resize(TerminalView.TerminalSize size) {
-            session.resizePty(size.columns(), size.rows(), size.widthPx(), size.heightPx());
         }
 
         private void wireInput() {

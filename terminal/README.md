@@ -30,7 +30,7 @@ void main() throws Exception {
 }
 ```
 
-Omit the command for the default shell. Attach a view to `session.terminal()`, pass `session::send` as its input sink and use `session.onOutput(...)` to schedule a repaint. Input is queued, not written on the UI thread. Use `offer(bytes)` to handle a full queue instead of throwing. Use `resize(cols, rows)` for cell-based views or `resizePty(cols, rows, widthPx, heightPx)` if the view already resized the model.
+Omit the command for the default shell. Attach a view to `session.terminal()`, pass `session::send` as its input sink and use `session.onOutput(...)` to schedule a repaint. Input is queued, not written on the UI thread. Use `offer(bytes)` to handle a full queue instead of throwing. Use `resize(TerminalSize)` for measured cells, `resize(cols, rows)` when cell pixels are unknown (8×16 fallback), or `session::resizePty` when the view already resized the model.
 
 Close views before closing the session. Dispatch cleanup to the host thread, not an I/O callback. On macOS and Linux, enable [native access](../README.md#install) for `dk.xam.ghostty.pty` for PTY pixel sizes and `session.foregroundProcess()`. This returns the **local foreground process group leader**, if available. During SSH that might be `ssh`, not the remote program.
 

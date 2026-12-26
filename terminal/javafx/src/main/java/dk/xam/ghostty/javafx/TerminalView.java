@@ -1,6 +1,7 @@
 package dk.xam.ghostty.javafx;
 
 import dk.xam.ghostty.terminal.KittyPlacements;
+import dk.xam.ghostty.terminal.TerminalSize;
 import dk.xam.ghostty.vt.CellStyle;
 import dk.xam.ghostty.vt.CellWidth;
 import dk.xam.ghostty.vt.Cursor;
@@ -95,13 +96,27 @@ public final class TerminalView extends Region implements AutoCloseable {
         };
     }
 
-    /** Whole cells and the pixels they occupy, excluding padding, borders and leftover space. */
-    public record TerminalSize(int columns, int rows, int widthPx, int heightPx) {}
-
     private final Group grid = new Group();
     private boolean autoResize = true;
+    private boolean usePhysicalPixels = true;
+    private double outputScaleX = 1, outputScaleY = 1;
     private TerminalSize fitted;
     private Consumer<TerminalSize> onTerminalResize;
+
+    public boolean isPhysicalPixels() { return usePhysicalPixels; }
+
+    /** Physical pixels by default. Disable for logical pixel reports. Layout always uses logical units. */
+    public void setPhysicalPixels(boolean enabled) {
+        if (usePhysicalPixels == enabled) return;
+        usePhysicalPixels = enabled;
+        requestLayout();
+    }
+
+    void outputScaleChanged(double x, double y) {
+        outputScaleX = x;
+        outputScaleY = y;
+        if (usePhysicalPixels && autoResize) requestLayout();
+    }
 
     public boolean isAutoResize() { return autoResize; }
 
@@ -138,11 +153,11 @@ public final class TerminalView extends Region implements AutoCloseable {
         if (autoResize && w > 0 && h > 0) {
             int cols = Math.clamp((int) (w / width), 1, 65535);
             int rows = Math.clamp((int) (h / height), 1, 65535);
-            int pw = (int) (cols * width), ph = (int) (rows * height);
-            if (fitted == null || fitted.columns() != cols || fitted.rows() != rows
-                    || fitted.widthPx() != pw || fitted.heightPx() != ph) {
-                terminal.resize(cols, rows, (int) width, (int) height);
-                fitted = new TerminalSize(cols, rows, pw, ph);
+            var size = TerminalSize.scaled(cols, rows, width, height,
+                    usePhysicalPixels ? outputScaleX : 1, usePhysicalPixels ? outputScaleY : 1);
+            if (!size.equals(fitted)) {
+                size.applyTo(terminal);
+                fitted = size;
                 refresh();
                 if (onTerminalResize != null) onTerminalResize.accept(fitted);
             }
@@ -270,6 +285,11 @@ public final class TerminalView extends Region implements AutoCloseable {
         getChildren().add(grid);
         focusedProperty().addListener(_ -> updateBlink());
         sceneProperty().addListener(_ -> updateBlink());
+        var window = sceneProperty().flatMap(javafx.scene.Scene::windowProperty);
+        window.flatMap(javafx.stage.Window::outputScaleXProperty).addListener((_, _, x) ->
+                outputScaleChanged(x == null ? 1 : x.doubleValue(), outputScaleY));
+        window.flatMap(javafx.stage.Window::outputScaleYProperty).addListener((_, _, y) ->
+                outputScaleChanged(outputScaleX, y == null ? 1 : y.doubleValue()));
         visibleProperty().addListener(_ -> updateBlink());
         state = terminal.createRenderState();
         try {
@@ -382,9 +402,10 @@ public final class TerminalView extends Region implements AutoCloseable {
     }
 
     private void resizeMouse() {
-        // A fixed view scales Kitty images to its own font. Map clicks back to the shared grid.
-        int cw = autoResize || position == null ? 0 : state.cellWidthPx();
-        int ch = autoResize || position == null ? 0 : state.cellHeightPx();
+        // Map clicks to the same grid pixels used by Kitty placements.
+        boolean sharedPixels = position != null && (!autoResize || usePhysicalPixels);
+        int cw = sharedPixels ? state.cellWidthPx() : 0;
+        int ch = sharedPixels ? state.cellHeightPx() : 0;
         mouse.resize((int) canvas.getWidth(), (int) canvas.getHeight(), (int) width, (int) height,
                 cw > 0 ? cw : (int) width, ch > 0 ? ch : (int) height);
     }

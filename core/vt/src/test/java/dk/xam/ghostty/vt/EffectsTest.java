@@ -62,11 +62,12 @@ class EffectsTest {
     }
 
     @Test
-    void sizeQueriesFollowResizeBeforeMouseInputIsEnabled() {
+    void sizeQueriesFollowResizeBeforeTheNextMouseEvent() {
         try (var t = GhosttyTerminal.create(80, 24)) {
             var pty = new ByteArrayOutputStream();
             t.effects().onWritePty(pty::writeBytes);
-            t.resize(80, 24, 18, 36);
+            t.input().setMouseGeometry(720, 432, 9, 18);
+            t.resize(80, 24, 18, 36); // Scale changed before the next mouse event.
             t.write("\033[16t\033[14t");
             t.resize(90, 30);
             t.write("\033[18t\033[14t");
