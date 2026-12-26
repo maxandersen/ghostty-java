@@ -17,7 +17,7 @@ class TerminalLinkTest {
     @Test void onlyLocalSingleClicksActivateAndDraggingStillSelects() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             var links = new ArrayList<TerminalLink>();
-            try (var t = GhosttyTerminal.create(12, 3); var view = new TerminalView(t, _ -> {}, (c, r) -> {})) {
+            try (var t = GhosttyTerminal.create(12, 3); var view = new TerminalView(t, _ -> {}, _ -> {})) {
                 view.setSize(view.getPreferredSize());
                 view.doLayout();
                 t.write("\033[?1000h\033]8;;app:1\007label\033]8;;\007");

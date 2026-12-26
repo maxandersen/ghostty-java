@@ -2,6 +2,7 @@ package dk.xam.ghostty.swing;
 
 import dk.xam.ghostty.terminal.TerminalFontFamilies;
 import dk.xam.ghostty.terminal.TerminalLink;
+import dk.xam.ghostty.terminal.TerminalSize;
 import dk.xam.ghostty.vt.Cursor;
 import dk.xam.ghostty.vt.GhosttyTerminal;
 import dk.xam.ghostty.vt.PtyWriter;
@@ -28,7 +29,6 @@ import java.awt.event.HierarchyEvent;
 import java.awt.event.KeyEvent;
 import java.io.IOException;
 import java.util.List;
-import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -41,11 +41,11 @@ public final class TerminalView extends JComponent implements AutoCloseable {
     private final RenderState state;
     private final TerminalRenderer renderer;
     private final PtyWriter send;
-    private final BiConsumer<Integer, Integer> resize;
+    private final Consumer<TerminalSize> resize;
     private final TerminalMouse mouse;
     private final Supplier<Clipboard> clipboard;
     private Predicate<String> confirmUnsafe = this::confirmPaste;
-    private int columns, rows;
+    private TerminalSize fitted;
     private char highSurrogate;
     private Cursor lastCursor;
     private boolean blinkOff, painted;
@@ -56,8 +56,13 @@ public final class TerminalView extends JComponent implements AutoCloseable {
         repaint();
     });
 
-    /** Callbacks receive encoded input bytes and new PTY columns/rows on the EDT. */
-    public TerminalView(GhosttyTerminal terminal, PtyWriter send, BiConsumer<Integer, Integer> resize) {
+    /** Passive view: keep the session's grid and cell pixels, even on a different display. */
+    public TerminalView(GhosttyTerminal terminal, PtyWriter send) {
+        this(terminal, send, null);
+    }
+
+    /** Callbacks receive input and the fitted grid with physical cell pixels on the EDT. */
+    public TerminalView(GhosttyTerminal terminal, PtyWriter send, Consumer<TerminalSize> resize) {
         this(terminal, send, resize, defaultFont());
     }
 
@@ -67,11 +72,11 @@ public final class TerminalView extends JComponent implements AutoCloseable {
     }
 
     /** The supplied regular face determines the grid and mouse geometry for this view. */
-    public TerminalView(GhosttyTerminal terminal, PtyWriter send, BiConsumer<Integer, Integer> resize, Font font) {
+    public TerminalView(GhosttyTerminal terminal, PtyWriter send, Consumer<TerminalSize> resize, Font font) {
         this(terminal, send, resize, font, () -> java.awt.Toolkit.getDefaultToolkit().getSystemClipboard());
     }
 
-    TerminalView(GhosttyTerminal terminal, PtyWriter send, BiConsumer<Integer, Integer> resize,
+    TerminalView(GhosttyTerminal terminal, PtyWriter send, Consumer<TerminalSize> resize,
                  Font font, Supplier<Clipboard> clipboard) {
         retryFrame.setRepeats(false);
         this.clipboard = clipboard;
@@ -87,6 +92,7 @@ public final class TerminalView extends JComponent implements AutoCloseable {
         setOpaque(true);
         setBackground(Color.BLACK);
         mouse = new TerminalMouse(this, terminal, send, renderer.width, renderer.height);
+        addPropertyChangeListener("graphicsConfiguration", _ -> revalidate());
         addMouseListener(mouse);
         addMouseMotionListener(mouse);
         addMouseWheelListener(mouse);
@@ -108,16 +114,21 @@ public final class TerminalView extends JComponent implements AutoCloseable {
     }
 
     @Override public void doLayout() {
-        if (state.isClosed() || getWidth() == 0 || getHeight() == 0) return;
-        int cols = Math.max(1, getWidth() / renderer.width);
-        int lines = Math.max(1, getHeight() / renderer.height);
-        if (cols == columns && lines == rows) return;
-        terminal.resize(cols, lines, renderer.width, renderer.height);
-        columns = cols;
-        rows = lines;
+        var config = getGraphicsConfiguration();
+        var scale = config == null ? null : config.getDefaultTransform();
+        fit(scale == null ? 1 : scale.getScaleX(), scale == null ? 1 : scale.getScaleY());
+    }
+
+    void fit(double scaleX, double scaleY) {
+        if (resize == null || state.isClosed() || getWidth() == 0 || getHeight() == 0) return;
+        var size = TerminalSize.scaled(Math.clamp(getWidth() / renderer.width, 1, 65535),
+                Math.clamp(getHeight() / renderer.height, 1, 65535), renderer.width, renderer.height, scaleX, scaleY);
+        if (size.equals(fitted)) return;
+        size.applyTo(terminal);
+        fitted = size;
         painted = false;
-        mouse.resize(columns, rows);
-        resize.accept(columns, rows);
+        mouse.resize(size);
+        resize.accept(size);
         repaint();
     }
 
@@ -130,6 +141,13 @@ public final class TerminalView extends JComponent implements AutoCloseable {
             return;
         }
         retryFrame.stop();
+        if (resize == null && state.cellWidthPx() > 0 && state.cellHeightPx() > 0) {
+            var size = new TerminalSize(state.columns(), state.rows(), state.cellWidthPx(), state.cellHeightPx());
+            if (!size.equals(fitted)) {
+                fitted = size;
+                mouse.resize(size);
+            }
+        }
         painted = true;
         var cursor = state.cursor();
         if (!isShowing() || !isFocusOwner() || !cursor.visible() || !cursor.inViewport() || !cursor.blinking()) {

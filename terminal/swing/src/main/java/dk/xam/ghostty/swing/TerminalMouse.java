@@ -4,6 +4,7 @@ import dk.xam.ghostty.terminal.TerminalLink;
 import dk.xam.ghostty.vt.GhosttyTerminal;
 import dk.xam.ghostty.vt.PtyWriter;
 import dk.xam.ghostty.terminal.SelectionGesture;
+import dk.xam.ghostty.terminal.TerminalSize;
 import dk.xam.ghostty.vt.TerminalInput;
 import dk.xam.ghostty.vt.TerminalInput.MouseAction;
 
@@ -21,6 +22,7 @@ final class TerminalMouse extends MouseAdapter {
     private final PtyWriter send;
     private final int cellWidth, cellHeight;
     private int width, height;
+    private double scaleX, scaleY;
     private int pressed;
     private TerminalLink pressedLink;
     private byte[] lastMotion;
@@ -38,12 +40,14 @@ final class TerminalMouse extends MouseAdapter {
         this.cellHeight = cellHeight;
     }
 
-    void resize(int columns, int rows) {
+    void resize(TerminalSize size) {
         autoscroll.stop();
         pressedLink = null;
-        width = columns * cellWidth;
-        height = rows * cellHeight;
-        terminal.input().setMouseGeometry(width, height, cellWidth, cellHeight);
+        width = size.columns() * cellWidth;
+        height = size.rows() * cellHeight;
+        scaleX = (double) size.cellWidthPx() / cellWidth;
+        scaleY = (double) size.cellHeightPx() / cellHeight;
+        terminal.input().setMouseGeometry(size.widthPx(), size.heightPx(), size.cellWidthPx(), size.cellHeightPx());
         lastMotion = null;
         remainder = 0;
     }
@@ -174,7 +178,8 @@ final class TerminalMouse extends MouseAdapter {
             case BUTTON3 -> 2;
             default -> button;
         };
-        var bytes = terminal.input().encodeMouse(new TerminalInput.MouseEvent(action, id, modifiers(e), x(e), y(e)));
+        var bytes = terminal.input().encodeMouse(new TerminalInput.MouseEvent(action, id, modifiers(e),
+                (float) (x(e) * scaleX), (float) (y(e) * scaleY)));
         e.consume();
         // Compare encoded reports, not cells: SGR pixel tracking preserves sub-cell moves.
         if (action == MouseAction.MOTION && Arrays.equals(lastMotion, bytes)) return false;

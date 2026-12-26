@@ -27,7 +27,7 @@ class TerminalInteractionTest {
     private void withView(java.util.function.Consumer<GhosttyTerminal> test) throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             try (var terminal = GhosttyTerminal.create(12, 4);
-                 var component = new TerminalView(terminal, sent::writeBytes, (c, r) -> {}, TerminalView.defaultFont(), () -> {
+                 var component = new TerminalView(terminal, sent::writeBytes, _ -> {}, TerminalView.defaultFont(), () -> {
                      accesses++;
                      return clipboard;
                  })) {

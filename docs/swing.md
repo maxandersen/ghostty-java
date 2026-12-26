@@ -28,7 +28,7 @@ The host owns the terminal and transport. For example, given a
 // Swing event dispatch thread
 terminal.effects().onWritePty(send); // replies to terminal queries
 var view = new dk.xam.ghostty.swing.TerminalView(terminal, send,
-        (columns, rows) -> resizePty(columns, rows));
+        size -> resizePty(size.columns(), size.rows(), size.widthPx(), size.heightPx()));
 frame.add(view);
 frame.pack();
 frame.setVisible(true);
@@ -39,7 +39,11 @@ terminal.write(buffer, 0, count);
 view.repaint();
 ```
 
-The view resizes the model and calls the host's PTY resize callback.
+The sizing view fits logical cells and reports physical pixels using the display's
+default transform. Its callback gets a `dk.xam.ghostty.terminal.TerminalSize` after
+the view resizes the model. For a `PtySession`, pass `session::resizePty`.
+Use the two-argument constructor `new TerminalView(terminal, send)` for a passive
+view of an existing grid. A second window must not resize the same session.
 Keep both callbacks short: input and resize run on the EDT, while query
 replies run on the writer thread. Close the view on the EDT to release
 its render state, then close the terminal separately when done with it.
