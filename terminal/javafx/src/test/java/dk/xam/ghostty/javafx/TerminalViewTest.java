@@ -74,6 +74,53 @@ class TerminalViewTest {
         test.get(15, TimeUnit.SECONDS);
     }
 
+    @Test void physicalSizingTracksScaleWithoutChangingTheLogicalGrid() throws Exception {
+        var test = new FutureTask<Void>(() -> {
+            try (var t = GhosttyTerminal.create(80, 24); var view = new TerminalView(t)) {
+                int w = (int) view.cellWidth(), h = (int) view.cellHeight();
+                var sizes = new java.util.ArrayList<TerminalView.TerminalSize>();
+                view.setOnTerminalResize(sizes::add);
+                view.setPadding(new javafx.geometry.Insets(5, 0, 0, 7));
+                view.outputScaleChanged(2, 2);
+                view.resize(12*w + 8, 4*h + 6);
+                view.layout();
+                assertEquals(new TerminalView.TerminalSize(12, 4, 12*w, 4*h), sizes.getLast());
+                var mouse = view.mouse();
+                view.setPhysicalPixels(true);
+                view.layout();
+                assertEquals(new TerminalView.TerminalSize(12, 4, 24*w, 8*h), sizes.getLast());
+                var out = new java.io.ByteArrayOutputStream();
+                t.effects().onWritePty(out::writeBytes);
+                t.write("\033[?1003h\033[?1006h\033[?1016h\033[16t\033[14t");
+                assertEquals("\033[6;" + 2*h + ";" + 2*w + "t\033[4;" + 8*h + ";" + 24*w + "t", out.toString());
+                assertEquals("\033[<35;30;50M", move(mouse, 7 + 15, 5 + 25));
+
+                view.outputScaleChanged(1.25, 1.5);
+                view.layout();
+                int cw = (int) Math.round(w * 1.25), ch = (int) Math.round(h * 1.5);
+                assertEquals(new TerminalView.TerminalSize(12, 4, 12*cw, 4*ch), sizes.getLast());
+                assertEquals("\033[<35;" + 2*cw + ";" + 2*ch + "M", move(mouse, 7 + 2*w, 5 + 2*h));
+                view.resize(0, 0);
+                view.outputScaleChanged(2, 2);
+                view.layout();
+                assertEquals(3, sizes.size());
+                view.resize(12*w + 8, 4*h + 6);
+                view.setFontSize(24);
+                view.layout();
+                var zoom = sizes.getLast();
+                assertEquals(zoom.columns() * 2 * view.cellWidth(), zoom.widthPx());
+                assertEquals(zoom.rows() * 2 * view.cellHeight(), zoom.heightPx());
+                view.setAutoResize(false);
+                view.outputScaleChanged(1, 1);
+                view.layout();
+                assertEquals(4, sizes.size());
+            }
+            return null;
+        });
+        Platform.runLater(test);
+        test.get(15, TimeUnit.SECONDS);
+    }
+
     @Test void smoothLocalWheelSettlesAndNeverReplaysTicksIntoAnApplication() throws Exception {
         var test = new FutureTask<Void>(() -> {
             try (var t = GhosttyTerminal.create(8, 3); var view = new TerminalView(t)) {
@@ -301,7 +348,10 @@ class TerminalViewTest {
                 assertEquals(0xffff0000, pixels.getArgb(2 * w + 1, 2 * h + 1));
                 assertEquals(bg, pixels.getArgb(2 * w + 2, 2 * h + 1));
 
-                t.resize(8, 4, 2 * w, 2 * h);
+                view.resize(8 * w, 4 * h);
+                view.setPhysicalPixels(true);
+                view.outputScaleChanged(2, 2);
+                view.layout();
                 t.write("\033[1;1H\033_Ga=p,i=1,X=4,Y=6\033\\");
                 view.refresh();
                 pixels = view.snapshot(null, null).getPixelReader();

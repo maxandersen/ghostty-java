@@ -134,8 +134,25 @@ public final class TerminalView extends Region implements AutoCloseable {
     /** Logical pixels clipped from the top of the first row, for host hit testing. */
     public double scrollOffset() { return -grid.getTranslateY(); }
     private boolean autoResize = true;
+    private boolean usePhysicalPixels;
+    private double outputScaleX = 1, outputScaleY = 1;
     private TerminalSize fitted;
     private Consumer<TerminalSize> onTerminalResize;
+
+    public boolean isPhysicalPixels() { return usePhysicalPixels; }
+
+    /** Report whole physical cell pixels when auto-fitting. Layout stays in JavaFX logical units. */
+    public void setPhysicalPixels(boolean enabled) {
+        if (usePhysicalPixels == enabled) return;
+        usePhysicalPixels = enabled;
+        requestLayout();
+    }
+
+    void outputScaleChanged(double x, double y) {
+        outputScaleX = x;
+        outputScaleY = y;
+        if (usePhysicalPixels && autoResize) requestLayout();
+    }
 
     public boolean isAutoResize() { return autoResize; }
 
@@ -172,10 +189,13 @@ public final class TerminalView extends Region implements AutoCloseable {
         if (autoResize && w > 0 && h > 0) {
             int cols = Math.clamp((int) (w / width), 1, 65535);
             int rows = Math.clamp((int) (h / height), 1, 65535);
-            int pw = (int) (cols * width), ph = (int) (rows * height);
+            // Round once per cell so the grid, CSI reports, Kitty and SGR 1016 agree.
+            int cw = usePhysicalPixels ? Math.max(1, (int) Math.round(width * outputScaleX)) : (int) width;
+            int ch = usePhysicalPixels ? Math.max(1, (int) Math.round(height * outputScaleY)) : (int) height;
+            int pw = cols * cw, ph = rows * ch;
             if (fitted == null || fitted.columns() != cols || fitted.rows() != rows
                     || fitted.widthPx() != pw || fitted.heightPx() != ph) {
-                terminal.resize(cols, rows, (int) width, (int) height);
+                terminal.resize(cols, rows, cw, ch);
                 fitted = new TerminalSize(cols, rows, pw, ph);
                 refresh();
                 if (onTerminalResize != null) onTerminalResize.accept(fitted);
@@ -305,6 +325,11 @@ public final class TerminalView extends Region implements AutoCloseable {
         getChildren().add(grid);
         focusedProperty().addListener(_ -> updateBlink());
         sceneProperty().addListener(_ -> updateBlink());
+        var window = sceneProperty().flatMap(javafx.scene.Scene::windowProperty);
+        window.flatMap(javafx.stage.Window::outputScaleXProperty).addListener((_, _, x) ->
+                outputScaleChanged(x == null ? 1 : x.doubleValue(), outputScaleY));
+        window.flatMap(javafx.stage.Window::outputScaleYProperty).addListener((_, _, y) ->
+                outputScaleChanged(outputScaleX, y == null ? 1 : y.doubleValue()));
         visibleProperty().addListener(_ -> updateBlink());
         state = terminal.createRenderState();
         try {
@@ -417,9 +442,10 @@ public final class TerminalView extends Region implements AutoCloseable {
     }
 
     private void resizeMouse() {
-        // A fixed view scales Kitty images to its own font. Map clicks back to the shared grid.
-        int cw = autoResize || position == null ? 0 : state.cellWidthPx();
-        int ch = autoResize || position == null ? 0 : state.cellHeightPx();
+        // Map clicks to the same grid pixels used by Kitty placements.
+        boolean sharedPixels = position != null && (!autoResize || usePhysicalPixels);
+        int cw = sharedPixels ? state.cellWidthPx() : 0;
+        int ch = sharedPixels ? state.cellHeightPx() : 0;
         mouse.resize((int) canvas.getWidth(), (int) viewportHeight, (int) width, (int) height,
                 cw > 0 ? cw : (int) width, ch > 0 ? ch : (int) height);
     }
