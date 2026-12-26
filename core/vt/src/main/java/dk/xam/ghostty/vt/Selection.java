@@ -72,14 +72,11 @@ public final class Selection {
         } finally { t.exit(); }
     }
 
-    /** Zero-based screen coordinates. Row zero is the oldest row, including scrollback. */
-    public record Point(int column, long row) {}
-
     /** Inclusive endpoints in selection order, not sorted into reading order. */
     public record Endpoints(Point start, Point end) {}
 
     /**
-     * Snapshot both endpoints on the active screen, or null if nothing is selected.
+     * Snapshot both endpoints in {@link PointTag#SCREEN} coordinates, or null if nothing is selected.
      * The coordinates do not track later writes, history eviction or reflow.
      */
     public Endpoints endpoints() {
@@ -95,7 +92,7 @@ public final class Selection {
     private Point point(MemorySegment ref, MemorySegment out) {
         check(ghostty_terminal_point_from_grid_ref(t.handle(), ref, GHOSTTY_POINT_TAG_SCREEN(), out),
                 "ghostty_terminal_point_from_grid_ref");
-        return new Point(Short.toUnsignedInt(GhosttyPointCoordinate.x(out)),
+        return new Point(PointTag.SCREEN, Short.toUnsignedInt(GhosttyPointCoordinate.x(out)),
                 Integer.toUnsignedLong(GhosttyPointCoordinate.y(out)));
     }
 

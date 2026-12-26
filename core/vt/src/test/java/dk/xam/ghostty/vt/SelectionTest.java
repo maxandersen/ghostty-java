@@ -70,16 +70,16 @@ class SelectionTest {
             t.scrollback().scrollToTop();
             s.extendTo(1, 0);
             var endpoints = s.endpoints();
-            assertEquals(new Selection.Point(3, 4), endpoints.start());
-            assertEquals(new Selection.Point(1, 0), endpoints.end());
+            assertEquals(new Point(PointTag.SCREEN, 3, 4), endpoints.start());
+            assertEquals(new Point(PointTag.SCREEN, 1, 0), endpoints.end());
             t.scrollback().scrollToBottom();
             assertEquals(endpoints, s.endpoints());
             assertTrue(s.adjust(Selection.Adjust.RIGHT));
-            assertEquals(new Selection.Point(2, 0), s.endpoints().end());
+            assertEquals(new Point(PointTag.SCREEN, 2, 0), s.endpoints().end());
             assertTrue(t.scrollback().viewportAtBottom());
             s.clear();
             assertNull(s.endpoints());
-            assertEquals(new Selection.Point(1, 0), endpoints.end());
+            assertEquals(new Point(PointTag.SCREEN, 1, 0), endpoints.end());
         }
     }
 
