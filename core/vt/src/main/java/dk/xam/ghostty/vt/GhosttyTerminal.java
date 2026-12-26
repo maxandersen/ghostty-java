@@ -201,12 +201,12 @@ public final class GhosttyTerminal implements AutoCloseable {
      * callback. Exceptions release the lock but do not roll back earlier operations.
      */
     public <T> T withLock(Supplier<T> action) {
-        enterOutsideCallback("withLock");
+        enterUnlessInCallback("withLock");
         try { return action.get(); }
         finally { exit(); }
     }
 
-    private void enterOutsideCallback(String op) {
+    private void enterUnlessInCallback(String op) {
         enter();
         if (callbackDepth > 0) {
             lock.unlock();
@@ -215,7 +215,7 @@ public final class GhosttyTerminal implements AutoCloseable {
     }
 
     void enterMutating(String op) {
-        enterOutsideCallback(op);
+        enterUnlessInCallback(op);
         gridRevision++;
     }
 
