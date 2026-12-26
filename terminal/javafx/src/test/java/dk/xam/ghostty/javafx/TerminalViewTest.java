@@ -74,6 +74,45 @@ class TerminalViewTest {
         test.get(15, TimeUnit.SECONDS);
     }
 
+    @Test void aPartialScrollShowsTheNextRowWithoutResizingOrLeavingABlankStrip() throws Exception {
+        var test = new FutureTask<Void>(() -> {
+            try (var t = GhosttyTerminal.create(8, 3); var view = new TerminalView(t)) {
+                int w = (int) view.cellWidth(), h = (int) view.cellHeight();
+                view.resize(8*w, 3*h);
+                view.layout();
+                t.write("\033[?25l\033[41m        \r\n\033[42m        \r\n\033[43m        \r\n\033[44m        ");
+                view.refresh();
+                var before = view.snapshot(null, null).getPixelReader();
+                int green = before.getArgb(1, 1), blue = before.getArgb(1, 3*h-1);
+                assertNotEquals(green, blue);
+                view.scrollBy(-0.5);
+                var frame = view.snapshot(null, null);
+                assertEquals(3*h, frame.getHeight());
+                assertEquals(3*h, view.prefHeight(-1));
+                assertEquals(3, t.rows());
+                assertEquals(0, t.scrollback().scrollbar().offset());
+                var px = frame.getPixelReader();
+                assertNotEquals(green, px.getArgb(1, 1));
+                assertEquals(green, px.getArgb(1, h-1));
+                assertEquals(blue, px.getArgb(1, 3*h-1));
+                assertEquals(Math.round(h * 0.5), view.scrollOffset());
+                view.scrollBy(0.5);
+                assertTrue(t.scrollback().viewportAtBottom());
+                assertEquals(green, view.snapshot(null, null).getPixelReader().getArgb(1, 1));
+                view.scrollBy(-0.25);
+                t.scrollback().scrollToBottom();
+                view.refresh();
+                assertEquals(0, view.scrollOffset());
+                view.scrollBy(-100);
+                assertEquals(0, view.scrollOffset());
+                assertEquals(0, t.scrollback().scrollbar().offset());
+            }
+            return null;
+        });
+        Platform.runLater(test);
+        test.get(15, TimeUnit.SECONDS);
+    }
+
     @Test void fixedViewForwardsClicksInSharedPixelsWithoutChangingCellQueries() throws Exception {
         var test = new FutureTask<Void>(() -> {
             try (var t = GhosttyTerminal.create(80, 24)) {
