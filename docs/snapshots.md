@@ -39,7 +39,9 @@ Omit the native classifier for a single JAR covering all six platforms.
 
 ## Publishing snapshots
 
-Gradle stages the seven Java modules (including `ghostty-vt-ffm`) on Linux. Automatic pushes do not stage or upload native JARs. After the platform and ABI checks pass, JReleaser deploys that same staging repository to Central on pushes to `main`.
+Pull requests and pushes to `main` run on Linux x86-64. Gradle verifies the six pinned native archives, builds the combined and classifier JARs, and runs tests and smoke checks on Linux. A second Linux job checks the ABI and bundled shell scripts. Only the seven Java modules are staged for automatic publication. After both checks pass, JReleaser deploys that staging repository on pushes to `main`.
+
+The full platform matrix runs nightly at 03:23 UTC. For native, binding or platform-specific changes, run **ci → Run workflow** on the branch with all options off before merging. This executes the prebuilt libraries on all six platforms and checks canonical bindings on macOS without publishing.
 
 Until the [first stable native release](native-build.md#native-maven-release), consumers still use `ghostty-vt-natives:0.1.0-SNAPSHOT`. Refresh it when the native pin changes and before [Central’s 90-day snapshot expiry](https://central.sonatype.org/publish/publish-portal-snapshots/). Run **ci → Run workflow** on `main` with only **Publish to Central Portal snapshots including all natives** selected. This adds the combined JAR and all six classifiers to the Java snapshots. No signing key is needed.
 

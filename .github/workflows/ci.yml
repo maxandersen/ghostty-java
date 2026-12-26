@@ -2,8 +2,10 @@ name: ci
 
 on:
   push:
-    branches: ['**']
+    branches: [main]
   pull_request:
+  schedule:
+    - cron: '23 3 * * *'
   workflow_dispatch:
     inputs:
       native_release:
@@ -19,6 +21,11 @@ on:
         type: boolean
         default: false
 
+# Only newer commits on the same PR supersede a run. Never interrupt a publication.
+concurrency:
+  group: ci-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
@@ -28,7 +35,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-15-intel, ubuntu-24.04, ubuntu-24.04-arm, windows-2025, windows-11-arm]
+        os: >-
+          ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+              && '["macos-15","macos-15-intel","ubuntu-24.04","ubuntu-24.04-arm","windows-2025","windows-11-arm"]'
+              || '["ubuntu-24.04"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -47,9 +57,21 @@ jobs:
         if: matrix.os != 'windows-11-arm'
         shell: bash
         run: |
+          if [[ "${{ matrix.os }}" == ubuntu-24.04 ]]; then
+            export ORG_GRADLE_PROJECT_allNatives=true
+          fi
           ./gradlew build smoke
           ./gradlew --offline smoke
-      - name: Check all snapshot publications without credentials
+      - name: Check combined and platform JARs without staging natives
+        if: matrix.os == 'ubuntu-24.04'
+        run: |
+          jars=(core/natives/build/libs/*-SNAPSHOT.jar)
+          for platform in {linux,osx,windows}-{x86_64,aarch64}; do
+            for file in "${jars[0]}" "${jars[0]%.jar}-$platform.jar"; do
+              unzip -p "$file" "ghostty-vt-natives/$platform/ghostty-vt-native.properties" | grep -Fx "classifier=$platform"
+            done
+          done
+      - name: Check Java snapshot publications without credentials
         if: matrix.os == 'ubuntu-24.04'
         run: |
           ./gradlew publishAllPublicationsToStagingRepository
@@ -194,7 +216,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, ubuntu-24.04]
+        os: >-
+          ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+              && '["macos-15","ubuntu-24.04"]'
+              || '["ubuntu-24.04"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
