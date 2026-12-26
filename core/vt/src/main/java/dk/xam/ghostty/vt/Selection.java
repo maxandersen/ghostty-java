@@ -1,5 +1,6 @@
 package dk.xam.ghostty.vt;
 
+import dk.xam.ghostty.vt.ffm.generated.GhosttyPointCoordinate;
 import dk.xam.ghostty.vt.ffm.generated.GhosttySelection;
 import dk.xam.ghostty.vt.ffm.generated.GhosttyTerminalSelectLineOptions;
 import dk.xam.ghostty.vt.ffm.generated.GhosttyTerminalSelectWordOptions;
@@ -69,6 +70,33 @@ public final class Selection {
                 install(selection);
             }
         } finally { t.exit(); }
+    }
+
+    /** Zero-based screen coordinates. Row zero is the oldest row, including scrollback. */
+    public record Point(int column, long row) {}
+
+    /** Inclusive endpoints in selection order, not sorted into reading order. */
+    public record Endpoints(Point start, Point end) {}
+
+    /**
+     * Snapshot both endpoints on the active screen, or null if nothing is selected.
+     * The coordinates do not track later writes, history eviction or reflow.
+     */
+    public Endpoints endpoints() {
+        t.enter();
+        try (var a = Arena.ofConfined()) {
+            var s = current(a);
+            if (s == null) return null;
+            var out = GhosttyPointCoordinate.allocate(a);
+            return new Endpoints(point(GhosttySelection.start(s), out), point(GhosttySelection.end(s), out));
+        } finally { t.exit(); }
+    }
+
+    private Point point(MemorySegment ref, MemorySegment out) {
+        check(ghostty_terminal_point_from_grid_ref(t.handle(), ref, GHOSTTY_POINT_TAG_SCREEN(), out),
+                "ghostty_terminal_point_from_grid_ref");
+        return new Point(Short.toUnsignedInt(GhosttyPointCoordinate.x(out)),
+                Integer.toUnsignedLong(GhosttyPointCoordinate.y(out)));
     }
 
     /** Move the end without losing an anchor that has scrolled out of view. */
