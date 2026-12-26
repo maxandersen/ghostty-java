@@ -1,0 +1,23 @@
+<settings>
+  <!-- An additional repository, not a mirrorOf replacement: keep Central as fallback. -->
+  <profiles>
+    <profile>
+      <id>ci</id>
+      <repositories>
+        <repository>
+          <id>google-central</id>
+          <url>https://maven-central.storage-download.googleapis.com/maven2/</url>
+          <snapshots><enabled>false</enabled></snapshots>
+        </repository>
+      </repositories>
+      <pluginRepositories>
+        <pluginRepository>
+          <id>google-central</id>
+          <url>https://maven-central.storage-download.googleapis.com/maven2/</url>
+          <snapshots><enabled>false</enabled></snapshots>
+        </pluginRepository>
+      </pluginRepositories>
+    </profile>
+  </profiles>
+  <activeProfiles><activeProfile>ci</activeProfile></activeProfiles>
+</settings>
