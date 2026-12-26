@@ -3,7 +3,7 @@ package dk.xam.ghostty.terminal;
 import dk.xam.ghostty.vt.GhosttyTerminal;
 import dk.xam.ghostty.vt.Selection;
 
-/** One local pointer gesture per view. The selection itself belongs to the terminal. */
+/** Keyboard selection and per-view pointer gestures. The selection itself belongs to the terminal. */
 public final class SelectionGesture {
     private final GhosttyTerminal terminal;
     private boolean active, clearOnRelease;
@@ -11,6 +11,24 @@ public final class SelectionGesture {
 
     public SelectionGesture(GhosttyTerminal terminal) {
         this.terminal = terminal;
+    }
+
+    /**
+     * Extend the selection by keyboard and scroll only enough to reveal its moving end.
+     * Returns false if there is no selection, so the host can pass the key to the program.
+     * This does not require an active pointer gesture.
+     */
+    public static boolean adjustAndReveal(GhosttyTerminal terminal, Selection.Adjust adjustment) {
+        return terminal.withLock(() -> {
+            var selection = terminal.selection();
+            if (!selection.adjust(adjustment)) return false;
+            long row = selection.endpoints().end().row();
+            var history = terminal.scrollback();
+            var bar = history.scrollbar();
+            if (row < bar.offset()) history.scrollToRow(row);
+            else if (row >= bar.offset() + bar.length()) history.scrollToRow(row - bar.length() + 1);
+            return true;
+        });
     }
 
     public boolean active() { return active; }
