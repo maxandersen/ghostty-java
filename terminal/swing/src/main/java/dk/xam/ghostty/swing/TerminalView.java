@@ -1,6 +1,7 @@
 package dk.xam.ghostty.swing;
 
 import dk.xam.ghostty.terminal.TerminalFontFamilies;
+import dk.xam.ghostty.terminal.LinkIndex;
 import dk.xam.ghostty.terminal.TerminalLink;
 import dk.xam.ghostty.terminal.TerminalSize;
 import dk.xam.ghostty.vt.Cursor;
@@ -49,7 +50,8 @@ public final class TerminalView extends JComponent implements AutoCloseable {
     private char highSurrogate;
     private Cursor lastCursor;
     private boolean blinkOff, painted;
-    private Consumer<TerminalLink> onLink;
+    private LinkIndex links;
+    private boolean revealLinks;
     private final Timer retryFrame = new Timer(1000, e -> repaint());
     private final Timer blink = new Timer(500, e -> {
         blinkOff = !blinkOff;
@@ -149,6 +151,10 @@ public final class TerminalView extends JComponent implements AutoCloseable {
             }
         }
         painted = true;
+        if (links != null) {
+            links.invalidate();
+            if (revealLinks) paintLinks(g);
+        }
         var cursor = state.cursor();
         if (!isShowing() || !isFocusOwner() || !cursor.visible() || !cursor.inViewport() || !cursor.blinking()) {
             stopBlink();
@@ -161,15 +167,35 @@ public final class TerminalView extends JComponent implements AutoCloseable {
 
     /** Receive untrusted OSC 8 metadata on a local single left click. Null disables activation. */
     public void setOnLink(Consumer<TerminalLink> action) {
-        onLink = action;
+        links().setOnLink(action);
     }
 
-    TerminalLink linkAt(int column, int row, int modifiers) {
-        return painted && onLink != null ? TerminalLink.at(state, column, row, modifiers) : null;
+    /** Register matchers on the EDT. Hit coordinates are terminal cells. */
+    public LinkIndex links() {
+        if (links == null) links = new LinkIndex(state);
+        return links;
     }
 
-    void activate(TerminalLink link) {
-        if (link.equals(linkAt(link.column(), link.row(), link.modifiers()))) onLink.accept(link);
+    /** Underline visible matches until disabled. No key binding is installed. */
+    public void setRevealLinks(boolean reveal) {
+        if (revealLinks == reveal) return;
+        revealLinks = reveal;
+        repaint();
+    }
+
+    private void paintLinks(Graphics g) {
+        g.setColor(new java.awt.Color(0x00bfff));
+        for (var hit : links.visible()) {
+            for (int row = hit.startRow(); row <= hit.endRow(); row++) {
+                int left = hit.firstColumn(row);
+                g.fillRect(left * renderer.width, (row + 1) * renderer.height - 1,
+                        (hit.lastColumn(row) - left + 1) * renderer.width, 1);
+            }
+        }
+    }
+
+    LinkIndex.Press linkAt(int column, int row, int modifiers) {
+        return painted && links != null ? links.press(column, row, modifiers) : null;
     }
 
     private void stopBlink() {
@@ -311,7 +337,7 @@ public final class TerminalView extends JComponent implements AutoCloseable {
     @Override public void close() {
         stopBlink();
         retryFrame.stop();
-        onLink = null;
+        if (links != null) links.close();
         mouse.close();
         renderer.invalidate();
         state.close();

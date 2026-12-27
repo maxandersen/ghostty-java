@@ -258,8 +258,18 @@ a single underline. Overlines and underline colors aren't forwarded.
 ### OSC 8 links
 
 Enable mouse capture on the runner and register `.onLink(link -> ...)` on
-`TerminalElement` or `TerminalWidget`. A left press on an underlined OSC 8 link
-delivers a `TerminalLink`. If the child tracks mouse events, use Shift+click.
+`TerminalElement` or `TerminalWidget`. A local left click delivers a
+`TerminalLink` on release. Dragging selects text instead. If the child
+tracks mouse events, use Shift+click. Toolkit 0.7 only delivers presses
+to non-draggable elements (a tracking child or a finished session), so
+`TerminalElement` handles those link clicks on press.
+
+For plain URLs, register
+`widget.links().addMatcher(LinkIndex.URL, m -> preview(m.group()))` or
+`element.configureLinks(links -> links.addMatcher(LinkIndex.URL, m -> preview(m.group())))`
+before layout. Toggle `.revealLinks(true)` or `.revealLinks(false)` and
+redraw. A toggle works even if the outer terminal drops modifier releases.
+Inference skips clipped matches. OSC 8 labels can be truncated.
 
 The callback receives the raw OSC 8 target without parsing or classifying it.
 Your app decides what to do with it. Nothing opens automatically. See the

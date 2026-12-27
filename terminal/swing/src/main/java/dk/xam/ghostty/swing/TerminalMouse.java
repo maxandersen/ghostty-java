@@ -1,6 +1,6 @@
 package dk.xam.ghostty.swing;
 
-import dk.xam.ghostty.terminal.TerminalLink;
+import dk.xam.ghostty.terminal.LinkIndex;
 import dk.xam.ghostty.vt.GhosttyTerminal;
 import dk.xam.ghostty.vt.PtyWriter;
 import dk.xam.ghostty.terminal.SelectionGesture;
@@ -24,7 +24,7 @@ final class TerminalMouse extends MouseAdapter {
     private int width, height;
     private double scaleX, scaleY;
     private int pressed;
-    private TerminalLink pressedLink;
+    private LinkIndex.Press pressedLink;
     private byte[] lastMotion;
     private double remainder;
     private boolean reporting;
@@ -131,8 +131,7 @@ final class TerminalMouse extends MouseAdapter {
             view.repaint();
             var link = pressedLink;
             pressedLink = null;
-            if (link != null && inside(e) && e.getX() / cellWidth == link.column()
-                    && e.getY() / cellHeight == link.row()) view.activate(link);
+            if (link != null && inside(e)) link.release(e.getX() / cellWidth, e.getY() / cellHeight);
         }
     }
 

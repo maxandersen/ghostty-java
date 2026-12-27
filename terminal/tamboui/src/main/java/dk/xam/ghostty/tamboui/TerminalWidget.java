@@ -14,6 +14,7 @@ import dev.tamboui.tui.event.MouseEventKind;
 import dev.tamboui.tui.event.PasteEvent;
 import dev.tamboui.widget.Widget;
 import dk.xam.ghostty.terminal.SelectionGesture;
+import dk.xam.ghostty.terminal.LinkIndex;
 import dk.xam.ghostty.vt.CellStyle;
 import dk.xam.ghostty.vt.CellView;
 import dk.xam.ghostty.vt.CellWidth;
@@ -25,7 +26,7 @@ import dk.xam.ghostty.vt.TerminalInput;
 import dk.xam.ghostty.vt.Underline;
 
 import java.io.IOException;
-import java.util.function.BiConsumer;
+import java.util.BitSet;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 
@@ -44,11 +45,16 @@ public final class TerminalWidget implements Widget, AutoCloseable {
     private Cursor cursor;
     private Rect area = Rect.ZERO;
     private Rect clip = Rect.ZERO;
-    private BiConsumer<dk.xam.ghostty.terminal.TerminalLink, KeyModifiers> onLink;
+    private final LinkIndex links;
+    private LinkIndex.Press pressedLink;
+    private KeyModifiers pressModifiers = KeyModifiers.NONE;
+    private final BitSet underlined = new BitSet();
+    private boolean revealLinks;
 
     /** Attaches a view without taking ownership of the terminal. */
     public TerminalWidget(GhosttyTerminal terminal) {
         state = terminal.createRenderState();
+        links = new LinkIndex(state, (x, y) -> clip.contains(area.x() + x, area.y() + y));
         selection = new SelectionGesture(terminal);
     }
 
@@ -64,29 +70,40 @@ public final class TerminalWidget implements Widget, AutoCloseable {
         if (clip.contains(x, y)) frame.setCursorPosition(x, y);
     }
 
-    /** Underline OSC 8 links and deliver their untrusted targets on left press. Null disables link handling. */
+    /** Register matchers or inspect visible hits in viewport coordinates after rendering. */
+    public LinkIndex links() { return links; }
+
+    /** Underline matches on subsequent renders. The host chooses how to toggle this mode. */
+    public TerminalWidget revealLinks(boolean reveal) {
+        revealLinks = reveal;
+        return this;
+    }
+
+    /** Underline OSC 8 links and deliver untrusted targets on local clicks. */
     public TerminalWidget onLink(Consumer<TerminalLink> action) {
-        onLink = action == null ? null : (link, mods) -> action.accept(new TerminalLink(link, mods));
+        links.setOnLink(action == null ? null : link -> action.accept(new TerminalLink(link, pressModifiers)));
         return this;
     }
 
     /** As onLink, using shared viewport bounds and TerminalInput modifier masks instead. */
     public TerminalWidget onTerminalLink(Consumer<dk.xam.ghostty.terminal.TerminalLink> action) {
-        onLink = action == null ? null : (link, _) -> action.accept(link);
+        links.setOnLink(action);
         return this;
     }
 
-    boolean handleLink(MouseEvent mouse) {
-        if (onLink == null || cursor == null || mouse.kind() != MouseEventKind.PRESS || !mouse.isLeftButton()
-                || !clip.contains(mouse.x(), mouse.y())) return false;
+    private LinkIndex.Press pressLink(MouseEvent mouse) {
         var m = mouse.modifiers();
+        pressModifiers = m;
         int mods = (m.shift() ? TerminalInput.SHIFT : 0) | (m.ctrl() ? TerminalInput.CTRL : 0)
                 | (m.alt() || m.meta() ? TerminalInput.ALT : 0) | (m.superKey() ? TerminalInput.SUPER : 0);
-        var link = dk.xam.ghostty.terminal.TerminalLink.at(state, mouse.x() - area.x(), mouse.y() - area.y(),
-                mods, (x, y) -> clip.contains(area.x() + x, area.y() + y));
-        if (link == null) return false;
-        onLink.accept(link, m);
-        return true;
+        return links.press(mouse.x() - area.x(), mouse.y() - area.y(), mods);
+    }
+
+    // Toolkit's non-draggable elements receive only the press.
+    boolean handleLink(MouseEvent mouse) {
+        if (cursor == null || !mouse.isPress() || !mouse.isLeftButton()) return false;
+        var press = pressLink(mouse);
+        return press != null && press.release(mouse.x() - area.x(), mouse.y() - area.y());
     }
 
     /** Route focused input, declining unsafe pastes. The sink should queue bytes without blocking. */
@@ -123,24 +140,23 @@ public final class TerminalWidget implements Widget, AutoCloseable {
         int x = mouse.x() - area.x(), y = mouse.y() - area.y();
         if (mouse.isPress() && mouse.isLeftButton()) {
             selection.reset();
+            pressedLink = null;
             scrolling = false;
             if (!clip.contains(mouse.x(), mouse.y()) || x >= state.columns() || y >= state.rows()
                     || (state.terminal().mouseTracking() && !mouse.modifiers().shift())) {
                 clicks = 0;
                 return false;
             }
-            if (handleLink(mouse)) {
-                clicks = 0;
-                return true;
-            }
             // TamboUI reports individual presses, not the desktop toolkits' click count.
             long now = System.nanoTime();
             clicks = clicks < 3 && x == clickX && y == clickY && now - lastPress < 500_000_000L ? clicks + 1 : 1;
+            if (clicks == 1) pressedLink = pressLink(mouse);
             clickX = x;
             clickY = y;
             lastPress = now;
             selection.press(x, y, clicks);
         } else if (selection.active() && mouse.isLeftButton() && mouse.kind() == MouseEventKind.DRAG) {
+            pressedLink = null;
             clicks = 0;
             boolean outside = selection.drag(x, y);
             if (outside && !scrolling) lastScroll = System.nanoTime();
@@ -148,6 +164,9 @@ public final class TerminalWidget implements Widget, AutoCloseable {
         } else if (selection.active() && mouse.isRelease() && mouse.isLeftButton()) {
             selection.release();
             scrolling = false;
+            var press = pressedLink;
+            pressedLink = null;
+            if (press != null) press.release(x, y);
         } else return false;
         return true;
     }
@@ -162,6 +181,7 @@ public final class TerminalWidget implements Widget, AutoCloseable {
 
     /** Cancel a drag on focus loss without clearing selected text. */
     public void resetMouse() {
+        pressedLink = null;
         clicks = 0;
         scrolling = false;
         selection.reset();
@@ -176,17 +196,27 @@ public final class TerminalWidget implements Widget, AutoCloseable {
     /** Capture even an unterminated synchronized frame at EOF, then render as usual. */
     public void finishOutput() {
         state.update();
+        links.invalidate();
         cursor = state.cursor();
     }
 
     /** Draw the viewport at the area's origin, clipping rather than reflowing its contents. */
     @Override public void render(Rect area, Buffer buffer) {
+        links.invalidate();
         this.area = area;
         clip = area.intersection(buffer.area());
         if (clip.isEmpty()) return;
         if (state.updateIfReady()) cursor = state.cursor();
         buffer.clear(clip);
         if (cursor == null) return; // First frame is still inside a synchronized update.
+
+        underlined.clear();
+        int cols = state.columns();
+        if (revealLinks) {
+            for (var hit : links.visible()) {
+                underlined.set(hit.startRow() * cols + hit.startColumn(), hit.endRow() * cols + hit.endColumn() + 1);
+            }
+        }
 
         // TamboUI may supply a fresh buffer even when the terminal has no dirty rows.
         RenderColors colors = state.colors();
@@ -209,7 +239,8 @@ public final class TerminalWidget implements Widget, AutoCloseable {
                 if (clipped || !cell.hasText() || cell.codePoint() == 0x10eeee) {
                     buffer.set(x, y, style == defaults ? blank : new Cell(" ", style));
                 } else {
-                    if (onLink != null && cell.hasHyperlink()) style = style.underlined();
+                    if ((links.hasHyperlinkHandler() && cell.hasHyperlink())
+                            || underlined.get(cell.row() * cols + cell.column())) style = style.underlined();
                     buffer.set(x, y, new Cell(cell.text(), style));
                 }
             });
@@ -245,6 +276,7 @@ public final class TerminalWidget implements Widget, AutoCloseable {
     /** Release the render state, leaving the terminal open. */
     @Override public void close() {
         resetMouse();
+        links.close();
         state.close();
     }
 }

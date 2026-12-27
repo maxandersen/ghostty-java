@@ -13,6 +13,7 @@ import dev.tamboui.tui.event.MouseEvent;
 import dev.tamboui.tui.event.PasteEvent;
 import dk.xam.ghostty.pty.PtySession;
 import dk.xam.ghostty.pty.ShellIntegration;
+import dk.xam.ghostty.terminal.LinkIndex;
 import dk.xam.ghostty.terminal.TerminalSize;
 import dk.xam.ghostty.terminal.TerminalStatus;
 import dk.xam.ghostty.terminal.TerminalTheme;
@@ -36,6 +37,8 @@ public final class TerminalElement extends StyledElement<TerminalElement> implem
     private boolean eof;
     private Runnable onExit;
     private Consumer<TerminalLink> onLink;
+    private Consumer<LinkIndex> configureLinks;
+    private boolean revealLinks;
     private boolean closed;
 
     /** Start at the first non-empty layout size. Arguments are literal; env overrides inherited variables. */
@@ -71,7 +74,20 @@ public final class TerminalElement extends StyledElement<TerminalElement> implem
         return this;
     }
 
-    /** Receive untrusted OSC 8 targets on left press. Enable mouse capture on the Toolkit runner. */
+    /** Register matchers when the widget is created at first layout. */
+    public TerminalElement configureLinks(Consumer<LinkIndex> configure) {
+        if (session != null || closed) throw new IllegalStateException("Terminal already started or closed");
+        configureLinks = configure;
+        return this;
+    }
+
+    public TerminalElement revealLinks(boolean reveal) {
+        revealLinks = reveal;
+        if (view != null) view.revealLinks(reveal);
+        return this;
+    }
+
+    /** Receive untrusted OSC 8 targets on local clicks. Enable mouse capture on the Toolkit runner. */
     public TerminalElement onLink(Consumer<TerminalLink> action) {
         onLink = action;
         if (view != null) view.onLink(action);
@@ -115,6 +131,8 @@ public final class TerminalElement extends StyledElement<TerminalElement> implem
         if (cellWidth > 0) session.resize(new TerminalSize(cols, rows, cellWidth, cellHeight));
         if (theme != null) theme.applyTo(session.terminal());
         view = new TerminalWidget(session.terminal()).onLink(onLink);
+        if (configureLinks != null) configureLinks.accept(view.links());
+        view.revealLinks(revealLinks);
         session.start(env, command);
     }
 

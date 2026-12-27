@@ -73,6 +73,11 @@ to choose your own grid font.
 
 Use `view.setOnLink(link -> ...)` for opt-in single-click [OSC 8 metadata](../terminal/README.md#shared-features). No URL is opened automatically.
 
+Register additional matches with `view.links().addMatcher(LinkIndex.URL, m -> preview(m.group()))`.
+Call `view.setRevealLinks(true)` to underline the current matches across repaints,
+and `false` to stop. A drag cancels the click. Registering a matcher does not
+install key bindings or enable a system opener.
+
 ## Kitty graphics
 
 Run `kitten icat --transfer-mode=stream docs/terminal.png` inside the demo.
