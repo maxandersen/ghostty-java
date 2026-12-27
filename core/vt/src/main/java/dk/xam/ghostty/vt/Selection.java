@@ -18,14 +18,14 @@ import static java.lang.foreign.ValueLayout.*;
  * zero-based and inclusive. Native snapshots never escape the terminal lock.
  */
 public final class Selection {
-    public enum Unit { CELL, WORD, LINE }
+    public enum Unit { CELL, WORD, LINE, RECTANGLE }
     public enum Adjust { LEFT, RIGHT, UP, DOWN, HOME, END, PAGE_UP, PAGE_DOWN, BEGINNING_OF_LINE, END_OF_LINE }
 
     private final GhosttyTerminal t;
 
     Selection(GhosttyTerminal terminal) { t = terminal; }
 
-    /** Replace the selection with the cell, word or logical line under the pointer. */
+    /** Replace the selection. RECTANGLE starts a one-cell block; extendTo moves its opposite corner. */
     public void start(int column, int row, Unit unit) {
         t.enter();
         try (var a = Arena.ofConfined()) {
@@ -33,7 +33,8 @@ public final class Selection {
             var ref = GhosttySelection.start(s);
             t.viewportCell(a, column, row, ref);
             int result = switch (unit) {
-                case CELL -> {
+                case CELL, RECTANGLE -> {
+                    GhosttySelection.rectangle(s, unit == Unit.RECTANGLE);
                     GhosttySelection.end(s, ref);
                     yield GHOSTTY_SUCCESS();
                 }
