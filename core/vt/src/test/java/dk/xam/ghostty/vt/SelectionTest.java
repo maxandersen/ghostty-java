@@ -5,6 +5,22 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SelectionTest {
+    @Test void rectangleKeepsBothColumnEdgesInEitherDirection() {
+        try (var t = GhosttyTerminal.create(18, 4)) {
+            t.write("| abcdef\r\n|   hi\r\n| xyz");
+            var s = t.selection();
+            s.start(2, 0, Selection.Unit.RECTANGLE);
+            s.extendTo(4, 2);
+            assertEquals("abc\n  h\nxyz", s.text());
+            s.start(4, 2, Selection.Unit.RECTANGLE);
+            s.extendTo(2, 0);
+            assertEquals("abc\n  h\nxyz", s.text());
+            s.start(2, 2, Selection.Unit.RECTANGLE);
+            s.extendTo(17, 0);
+            assertEquals("abcdef\n  hi\nxyz", s.text());
+        }
+    }
+
     @Test void copyUnwrapsSoftLinesAndPreservesHardBreaksAndWideText() {
         try (var t = GhosttyTerminal.create(6, 4)) {
             t.write("abcd界ef\r\nnext");

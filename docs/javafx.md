@@ -287,6 +287,14 @@ selection until the pointer returns, the button is released or focus is reset.
 
 ## Selection and paste
 
+For local pointer selection, pass `mouse.select(event, SelectionGesture.Shape.MARGIN)`
+to select from the press column to the right edge of each row. `RECTANGLE` uses both
+horizontal endpoints; `LINEAR` (the default) follows the text. The press fixes the shape
+until release. The host chooses modifiers and may call
+`view.setSelectionColors(0xffffff, 0x285678)` for selected text and background.
+Pass `-1, -1` to restore inverse defaults. Colors are per view; copied text and
+selection bounds come from the shared terminal.
+
 The active screen owns the selection. Its anchor can scroll into history.
 Use zero-based viewport coordinates for `selection.start(column, row, unit)`
 and `selection.extendTo(column, row)`. A keyboard handler can call

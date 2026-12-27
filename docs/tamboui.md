@@ -107,6 +107,13 @@ Drag to select text, double-click a word or triple-click a line. Click once to
 clear the selection. Drag above or below the pane to scroll through history.
 Selection does not write to the clipboard.
 
+On either `TerminalWidget` or `TerminalElement`, set
+`.selectionShape(SelectionGesture.Shape.MARGIN)` to skip a gutter,
+`RECTANGLE` for a block, or `LINEAR` (default) for ordinary selection.
+The shape is fixed at press, so a mode toggle works even without modifier
+reports. `.selectionColors(foreground, background)` takes RGB integers
+or -1 for each inverted default.
+
 The wheel scrolls history. If the child requests mouse reports, hold Shift for
 local selection or scrolling, provided the outer terminal forwards those events.
 

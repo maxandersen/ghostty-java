@@ -55,6 +55,19 @@ class TerminalInteractionTest {
                 MouseWheelEvent.WHEEL_UNIT_SCROLL, 1, (int) rotation, rotation));
     }
 
+    @Test void selectionShapeIsFixedAtPress() throws Exception {
+        withView(t -> {
+            t.write("> abc\r\n> def");
+            view.setSelectionShape(dk.xam.ghostty.terminal.SelectionGesture.Shape.RECTANGLE);
+            mouse(MOUSE_PRESSED, 2, 0, 1);
+            view.setSelectionShape(dk.xam.ghostty.terminal.SelectionGesture.Shape.LINEAR);
+            view.dispatchEvent(new MouseEvent(view, MOUSE_DRAGGED, 0, BUTTON1_DOWN_MASK,
+                    3 * width + 1, view.getHeight() / 4 + 1, 1, false, NOBUTTON));
+            mouse(MOUSE_RELEASED, 3, 0, 1);
+            assertEquals("ab\nde", t.selection().text());
+        });
+    }
+
     @Test void selectionHighlightAndClipboardAreExplicit() throws Exception {
         withView(t -> {
             t.setDefaultColors(0xffffff, 0x101010);
@@ -68,6 +81,9 @@ class TerminalInteractionTest {
                 mouse(MOUSE_RELEASED, 4, 0, 1);
                 view.paint(g);
                 assertEquals(0xffffffff, image.getRGB(1, 1));
+                view.setSelectionColors(-1, 0x123456);
+                view.paint(g);
+                assertEquals(0xff123456, image.getRGB(1, 1));
                 assertEquals("hello", t.selection().text());
                 key(CTRL_DOWN_MASK, VK_C);
                 assertEquals("\3", sent.toString(UTF_8));

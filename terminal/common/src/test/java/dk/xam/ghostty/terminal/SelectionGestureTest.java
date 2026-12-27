@@ -8,6 +8,25 @@ import static dk.xam.ghostty.terminal.SelectionGesture.adjustAndReveal;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SelectionGestureTest {
+    @Test void marginKeepsIndentationAndIgnoresHorizontalMotionEvenWhenScrolling() {
+        try (var t = GhosttyTerminal.create(20, 3)) {
+            t.write("| fn {\r\n|   body\r\n| }\r\n| end");
+            var gesture = new SelectionGesture(t);
+            gesture.press(2, 1, 1, SelectionGesture.Shape.MARGIN);
+            assertTrue(gesture.drag(0, -1));
+            assertTrue(gesture.scroll());
+            gesture.release();
+            assertEquals("fn {\n  body\n}", t.selection().text());
+            gesture.press(2, 0, 1, SelectionGesture.Shape.RECTANGLE);
+            gesture.drag(4, 1);
+            gesture.release();
+            assertEquals("fn\n  b", t.selection().text());
+            gesture.press(2, 1, 1, SelectionGesture.Shape.MARGIN);
+            gesture.release();
+            assertEquals("", t.selection().text());
+        }
+    }
+
     @Test void keyboardCanFollowTheMovingEnd() {
         try (var t = GhosttyTerminal.create(10, 3)) {
             t.write("zero\r\none\r\ntwo\r\nthree\r\nfour");

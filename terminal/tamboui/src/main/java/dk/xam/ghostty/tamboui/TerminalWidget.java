@@ -13,6 +13,7 @@ import dev.tamboui.tui.event.MouseEvent;
 import dev.tamboui.tui.event.MouseEventKind;
 import dev.tamboui.tui.event.PasteEvent;
 import dev.tamboui.widget.Widget;
+import dk.xam.ghostty.terminal.SelectionColors;
 import dk.xam.ghostty.terminal.SelectionGesture;
 import dk.xam.ghostty.vt.CellStyle;
 import dk.xam.ghostty.vt.CellView;
@@ -38,6 +39,8 @@ import java.util.function.Predicate;
 public final class TerminalWidget implements Widget, AutoCloseable {
     private final RenderState state;
     private final SelectionGesture selection;
+    private SelectionGesture.Shape selectionShape = SelectionGesture.Shape.LINEAR;
+    private SelectionColors selectionColors = SelectionColors.INVERSE;
     private int clickX, clickY, clicks;
     private long lastPress, lastScroll;
     private boolean scrolling;
@@ -45,6 +48,18 @@ public final class TerminalWidget implements Widget, AutoCloseable {
     private Rect area = Rect.ZERO;
     private Rect clip = Rect.ZERO;
     private BiConsumer<dk.xam.ghostty.terminal.TerminalLink, KeyModifiers> onLink;
+
+    /** Choose the shape for subsequent local drags. */
+    public TerminalWidget selectionShape(SelectionGesture.Shape shape) {
+        selectionShape = java.util.Objects.requireNonNull(shape);
+        return this;
+    }
+
+    /** Selected text and background as 0xRRGGBB; -1 uses the inverse terminal default. */
+    public TerminalWidget selectionColors(int foreground, int background) {
+        selectionColors = new SelectionColors(foreground, background);
+        return this;
+    }
 
     /** Attaches a view without taking ownership of the terminal. */
     public TerminalWidget(GhosttyTerminal terminal) {
@@ -139,7 +154,7 @@ public final class TerminalWidget implements Widget, AutoCloseable {
             clickX = x;
             clickY = y;
             lastPress = now;
-            selection.press(x, y, clicks);
+            selection.press(x, y, clicks, selectionShape);
         } else if (selection.active() && mouse.isLeftButton() && mouse.kind() == MouseEventKind.DRAG) {
             clicks = 0;
             boolean outside = selection.drag(x, y);
@@ -191,6 +206,9 @@ public final class TerminalWidget implements Widget, AutoCloseable {
         // TamboUI may supply a fresh buffer even when the terminal has no dirty rows.
         RenderColors colors = state.colors();
         Style defaults = Style.EMPTY.fg(rgb(colors.foreground())).bg(rgb(colors.background()));
+        Style selected = selectionColors.equals(SelectionColors.INVERSE) ? defaults.reversed() : Style.EMPTY
+                .fg(rgb(selectionColors.foreground(colors)))
+                .bg(rgb(selectionColors.background(colors)));
         Cell blank = new Cell(" ", defaults);
         int end = Math.min(state.rows(), clip.bottom() - area.y());
         for (int row = clip.top() - area.y(); row < end; row++) {
@@ -203,7 +221,7 @@ public final class TerminalWidget implements Widget, AutoCloseable {
                     buffer.set(x, y, x == clip.left() ? blank : Cell.CONTINUATION);
                     return;
                 }
-                Style style = style(cell, defaults);
+                Style style = style(cell, defaults, selected);
                 boolean clipped = width == CellWidth.WIDE && x + 1 == clip.right();
                 // Never pass a child's virtual placement IDs through to the host terminal.
                 if (clipped || !cell.hasText() || cell.codePoint() == 0x10eeee) {
@@ -217,11 +235,11 @@ public final class TerminalWidget implements Widget, AutoCloseable {
         state.clean();
     }
 
-    private static Style style(CellView cell, Style defaults) {
+    private static Style style(CellView cell, Style defaults, Style selected) {
         Style style = defaults;
         int flags = cell.styleFlags();
         if (cell.selected()) {
-            style = defaults.reversed();
+            style = selected;
         } else {
             int fg = cell.foregroundRgb(), bg = cell.backgroundRgb();
             if (fg >= 0) style = style.fg(rgb(fg));

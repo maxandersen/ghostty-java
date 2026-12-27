@@ -4,6 +4,7 @@ import dk.xam.ghostty.terminal.KittyPlacements;
 import dk.xam.ghostty.terminal.TerminalSize;
 import dk.xam.ghostty.vt.CellStyle;
 import dk.xam.ghostty.vt.CellWidth;
+import dk.xam.ghostty.terminal.SelectionColors;
 import dk.xam.ghostty.vt.Cursor;
 import dk.xam.ghostty.vt.CursorStyle;
 import dk.xam.ghostty.vt.GhosttyTerminal;
@@ -242,6 +243,16 @@ public final class TerminalView extends Region implements AutoCloseable {
     private double fontWidth, fontHeight;
     private double width, height, textY, lineWidth, cursorWidth, underlineY, ruleWidth;
     private boolean repaintAll;
+    private SelectionColors selectionColors = SelectionColors.INVERSE;
+
+    /** Selected text and background as 0xRRGGBB; -1 uses the inverse terminal default. */
+    public void setSelectionColors(int foreground, int background) {
+        var next = new SelectionColors(foreground, background);
+        if (next.equals(selectionColors)) return;
+        selectionColors = next;
+        repaintAll = true;
+        refresh();
+    }
     private record PasteTarget(Consumer<byte[]> send, Predicate<String> confirmUnsafe) {}
     private PasteTarget pasteTarget;
     private BiConsumer<Clipboard, Consumer<String>> pasteHandler;
@@ -744,8 +755,8 @@ public final class TerminalView extends Region implements AutoCloseable {
                 bg = swap;
             }
             if (cell.selected()) {
-                fg = colors.background();
-                bg = colors.foreground();
+                fg = selectionColors.foreground(colors);
+                bg = selectionColors.background(colors);
             }
             if (bg != colors.background()) {
                 g.setFill(rgb(bg));

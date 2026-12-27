@@ -135,6 +135,11 @@ public final class TerminalMouse {
      * Refresh the view after a handled event. The host decides whether to copy on release.
      */
     public boolean select(MouseEvent event) {
+        return select(event, SelectionGesture.Shape.LINEAR);
+    }
+
+    /** The press chooses the shape for the entire drag, including autoscroll. */
+    public boolean select(MouseEvent event, SelectionGesture.Shape shape) {
         if (event.isConsumed()) return false;
         var type = event.getEventType();
         if (event.getButton() != MouseButton.PRIMARY
@@ -143,7 +148,7 @@ public final class TerminalMouse {
         if (type == MouseEvent.MOUSE_PRESSED) {
             stopScrolling();
             selection.press(Math.clamp((int) x, 0, width - 1) / cellWidth,
-                    Math.clamp((int) y, 0, height - 1) / cellHeight, event.getClickCount());
+                    Math.clamp((int) y, 0, height - 1) / cellHeight, event.getClickCount(), shape);
         } else if (selection.active() && type == MouseEvent.MOUSE_DRAGGED) {
             if (!selection.drag((int) Math.floor(x / cellWidth), (int) Math.floor(y / cellHeight))) {
                 stopScrolling();
