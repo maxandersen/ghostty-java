@@ -5,7 +5,10 @@ import dk.xam.ghostty.vt.Selection;
 
 /** Keyboard selection and per-view pointer gestures. The selection itself belongs to the terminal. */
 public final class SelectionGesture {
+    public enum Shape { LINEAR, MARGIN, RECTANGLE }
+
     private final GhosttyTerminal terminal;
+    private boolean margin;
     private boolean active, clearOnRelease;
     private int column, direction;
 
@@ -35,7 +38,13 @@ public final class SelectionGesture {
 
     /** Start on a viewport cell. Double and triple clicks select a word and line. */
     public void press(int column, int row, int clicks) {
-        var unit = switch (clicks) {
+        press(column, row, clicks, Shape.LINEAR);
+    }
+
+    /** MARGIN fixes the left edge at the press column and takes each row through its end. */
+    public void press(int column, int row, int clicks, Shape shape) {
+        margin = shape == Shape.MARGIN;
+        var unit = shape != Shape.LINEAR ? Selection.Unit.RECTANGLE : switch (clicks) {
             case 2 -> Selection.Unit.WORD;
             case 3 -> Selection.Unit.LINE;
             default -> Selection.Unit.CELL;
@@ -43,14 +52,14 @@ public final class SelectionGesture {
         terminal.selection().start(column, row, unit);
         active = true;
         direction = 0;
-        clearOnRelease = unit == Selection.Unit.CELL;
+        clearOnRelease = unit == Selection.Unit.CELL || unit == Selection.Unit.RECTANGLE;
     }
 
     /** Pass unclipped cell coordinates. True requests repeated scroll ticks from the host. */
     public boolean drag(int x, int y) {
         if (!active) return false;
         clearOnRelease = false;
-        column = Math.clamp(x, 0, terminal.columns() - 1);
+        column = margin ? terminal.columns() - 1 : Math.clamp(x, 0, terminal.columns() - 1);
         int row = Math.clamp(y, 0, terminal.rows() - 1);
         direction = Integer.compare(y, row);
         if (!terminal.selection().extendTo(column, row)) direction = 0;
