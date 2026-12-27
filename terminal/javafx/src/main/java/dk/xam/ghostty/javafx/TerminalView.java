@@ -242,6 +242,18 @@ public final class TerminalView extends Region implements AutoCloseable {
     private double fontWidth, fontHeight;
     private double width, height, textY, lineWidth, cursorWidth, underlineY, ruleWidth;
     private boolean repaintAll;
+    private int selectionForeground = -1, selectionBackground = -1;
+
+    /** Selected text and background as 0xRRGGBB; -1 uses the inverse terminal default. */
+    public void setSelectionColors(int foreground, int background) {
+        if (foreground < -1 || foreground > 0xffffff || background < -1 || background > 0xffffff)
+            throw new IllegalArgumentException("Expected RGB or -1");
+        if (foreground == selectionForeground && background == selectionBackground) return;
+        selectionForeground = foreground;
+        selectionBackground = background;
+        repaintAll = true;
+        refresh();
+    }
     private record PasteTarget(Consumer<byte[]> send, Predicate<String> confirmUnsafe) {}
     private PasteTarget pasteTarget;
     private BiConsumer<Clipboard, Consumer<String>> pasteHandler;
@@ -744,8 +756,8 @@ public final class TerminalView extends Region implements AutoCloseable {
                 bg = swap;
             }
             if (cell.selected()) {
-                fg = colors.background();
-                bg = colors.foreground();
+                fg = selectionForeground < 0 ? colors.background() : selectionForeground;
+                bg = selectionBackground < 0 ? colors.foreground() : selectionBackground;
             }
             if (bg != colors.background()) {
                 g.setFill(rgb(bg));

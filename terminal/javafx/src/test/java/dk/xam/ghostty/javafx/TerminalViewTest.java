@@ -25,6 +25,31 @@ class TerminalViewTest {
     }
     @AfterAll static void stop() { Platform.exit(); }
 
+    @Test void selectionColorsFollowTheNativeRectangleAndRepaintWithoutNewOutput() throws Exception {
+        var test = new FutureTask<Void>(() -> {
+            try (var t = GhosttyTerminal.create(12, 4); var view = new TerminalView(t)) {
+                t.write("\033[?25l| foo\r\n|   bar\r\n| end");
+                view.refresh();
+                int w = (int) view.cellWidth(), h = (int) view.cellHeight();
+                var mouse = view.mouse();
+                var shape = dk.xam.ghostty.terminal.SelectionGesture.Shape.MARGIN;
+                assertTrue(mouse.select(pointer(MOUSE_PRESSED, 2*w+1, 1), shape));
+                assertTrue(mouse.select(pointer(MOUSE_DRAGGED, 1, 2*h+1)));
+                assertTrue(mouse.select(pointer(MOUSE_RELEASED, 1, 2*h+1)));
+                assertEquals("foo\n  bar\nend", t.selection().text());
+                view.setSelectionColors(0xffffff, 0x007733);
+                var pixels = view.snapshot(null, null).getPixelReader();
+                assertNotEquals(0xff007733, pixels.getArgb(w+1, h+1));
+                assertEquals(0xff007733, pixels.getArgb(2*w+1, h+1));
+                view.setSelectionColors(0xffffff, 0x552288);
+                assertEquals(0xff552288, view.snapshot(null, null).getPixelReader().getArgb(2*w+1, h+1));
+            }
+            return null;
+        });
+        Platform.runLater(test);
+        test.get(10, TimeUnit.SECONDS);
+    }
+
     @Test void regionFitsContentAndKeepsPointerCoordinatesRelativeToGrid() throws Exception {
         var test = new FutureTask<Void>(() -> {
             try (var t = GhosttyTerminal.create(80, 24); var view = new TerminalView(t)) {
