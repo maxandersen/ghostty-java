@@ -14,6 +14,33 @@ import static java.awt.event.MouseEvent.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class TerminalLinkTest {
+    @Test void revealPaintsLinksWithoutOpeningThemAndClicksSurviveRepaint() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            var opened = new ArrayList<String>();
+            try (var t = GhosttyTerminal.create(12, 3); var view = new TerminalView(t, _ -> {}, _ -> {})) {
+                view.setSize(view.getPreferredSize());
+                view.doLayout();
+                t.write("https://x");
+                view.links().addMatcher(dk.xam.ghostty.terminal.LinkIndex.URL, m -> opened.add(m.group()));
+                view.setRevealLinks(true);
+                var image = new BufferedImage(view.getWidth(), view.getHeight(), BufferedImage.TYPE_INT_RGB);
+                var g = image.createGraphics();
+                try {
+                    view.paint(g);
+                    int y = view.getHeight() / 3 - 1;
+                    assertEquals(0xff00bfff, image.getRGB(1, y));
+                    mouse(view, MOUSE_PRESSED, 1, 0);
+                    view.setRevealLinks(false);
+                    view.paint(g);
+                    assertNotEquals(0xff00bfff, image.getRGB(1, y));
+                    assertTrue(opened.isEmpty());
+                    mouse(view, MOUSE_RELEASED, 1, 0);
+                    assertEquals(java.util.List.of("https://x"), opened);
+                } finally { g.dispose(); }
+            }
+        });
+    }
+
     @Test void onlyLocalSingleClicksActivateAndDraggingStillSelects() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             var links = new ArrayList<TerminalLink>();

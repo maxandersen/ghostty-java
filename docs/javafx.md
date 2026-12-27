@@ -195,7 +195,13 @@ Call `clearHover()` on exit or modifier release. Only call `hit.activate()`
 for an intentional click on the same hit, not a drag. A new frame clears the
 underline and invalidates held hits. The host chooses modifiers, mouse
 reporting precedence, trusted schemes, local/remote paths and confirmation.
-No matcher runs during output or paint. Explicit OSC 8 labels win; otherwise
+Call `links.revealAll()` to underline all matches in this frame, then
+`hoverAt` to emphasize the one under the pointer. To follow scrolling and
+output without mouse movement, use `links.setOnRefresh(...)` to repeat both
+while your reveal mode is active. Call `clearReveal()` to restore ordinary hover.
+
+No matcher runs during output or paint unless requested by the host.
+Explicit OSC 8 labels win; otherwise
 the first registered matching rule wins. Use trusted linear-time patterns;
 Java regexes run synchronously. The built-ins are heuristics, not parsers.
 

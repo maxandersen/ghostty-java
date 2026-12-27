@@ -128,13 +128,16 @@ class TerminalEventsTest {
                     + "\033]8;;https://other.org\033\\more\033]8;;\033\\");
             view.render(buffer.area(), buffer);
             view.handle(MouseEvent.press(MouseButton.LEFT, 2, 1), sent::writeBytes);
+            view.handle(MouseEvent.release(MouseButton.LEFT, 2, 1), sent::writeBytes);
             view.handle(MouseEvent.press(MouseButton.LEFT, 8, 1), sent::writeBytes);
+            view.handle(MouseEvent.release(MouseButton.LEFT, 8, 1), sent::writeBytes);
             assertEquals("https://example.org", links.getFirst().label());
             assertEquals("https://example.org", links.getFirst().target());
             assertEquals("more", links.getLast().label());
             assertEquals("https://other.org", links.getLast().target());
             view.render(Rect.of(12, 1), buffer);
             view.handle(MouseEvent.press(MouseButton.LEFT, 0, 0), sent::writeBytes);
+            view.handle(MouseEvent.release(MouseButton.LEFT, 0, 0), sent::writeBytes);
             assertTrue(links.getLast().truncated());
             assertEquals("https://exam", links.getLast().label());
         }
@@ -149,7 +152,8 @@ class TerminalEventsTest {
             t.write("\033]8;;app:42\033\\界go\033]8;;\033\\plain");
             view.render(area, buffer);
             assertTrue(view.handle(click, sent::writeBytes));
-            assertFalse(view.handle(MouseEvent.release(MouseButton.LEFT, 4, 2), sent::writeBytes));
+            assertTrue(links.isEmpty());
+            assertTrue(view.handle(MouseEvent.release(MouseButton.LEFT, 4, 2), sent::writeBytes));
             assertFalse(view.handle(MouseEvent.press(MouseButton.RIGHT, 5, 2), sent::writeBytes));
             assertTrue(view.handle(MouseEvent.press(MouseButton.LEFT, 7, 2), sent::writeBytes));
             view.handle(MouseEvent.release(MouseButton.LEFT, 7, 2), sent::writeBytes);
@@ -165,6 +169,7 @@ class TerminalEventsTest {
             assertEquals("\033[<0;2;1M", sent.toString(UTF_8));
             var shifted = new MouseEvent(MouseEventKind.PRESS, MouseButton.LEFT, 5, 2, KeyModifiers.SHIFT);
             assertTrue(view.handle(shifted, sent::writeBytes));
+            view.handle(MouseEvent.release(MouseButton.LEFT, 5, 2), sent::writeBytes);
             assertEquals(2, links.size());
             assertEquals(new TerminalLink("界go", "app:99", 2, 0, KeyModifiers.SHIFT, false), links.getLast());
         }
