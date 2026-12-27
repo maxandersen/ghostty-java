@@ -15,6 +15,8 @@ import dk.xam.ghostty.pty.PtySession;
 import dk.xam.ghostty.pty.ShellIntegration;
 import dk.xam.ghostty.terminal.TerminalSize;
 import dk.xam.ghostty.terminal.TerminalStatus;
+import dk.xam.ghostty.terminal.SelectionColors;
+import dk.xam.ghostty.terminal.SelectionGesture;
 import dk.xam.ghostty.terminal.TerminalTheme;
 
 import java.io.IOException;
@@ -31,6 +33,8 @@ public final class TerminalElement extends StyledElement<TerminalElement> implem
     private ShellIntegration integration = ShellIntegration.AUTO;
     private TerminalWidget view;
     private TerminalTheme theme;
+    private SelectionGesture.Shape selectionShape = SelectionGesture.Shape.LINEAR;
+    private SelectionColors selectionColors = SelectionColors.INVERSE;
     private Consumer<TerminalStatus> onStatus;
     private TerminalStatus lastStatus;
     private boolean eof;
@@ -89,6 +93,20 @@ public final class TerminalElement extends StyledElement<TerminalElement> implem
         return this;
     }
 
+    /** Choose the shape for subsequent local drags. */
+    public TerminalElement selectionShape(SelectionGesture.Shape shape) {
+        selectionShape = java.util.Objects.requireNonNull(shape);
+        if (view != null) view.selectionShape(shape);
+        return this;
+    }
+
+    /** Selected text and background as 0xRRGGBB; -1 uses the inverse terminal default. */
+    public TerminalElement selectionColors(int foreground, int background) {
+        selectionColors = new SelectionColors(foreground, background);
+        if (view != null) view.selectionColors(foreground, background);
+        return this;
+    }
+
     /** Configure shell startup before the first layout. */
     public TerminalElement shellIntegration(ShellIntegration mode) {
         if (session != null || closed) throw new IllegalStateException("Terminal already started or closed");
@@ -116,6 +134,7 @@ public final class TerminalElement extends StyledElement<TerminalElement> implem
         if (theme != null) theme.applyTo(session.terminal());
         view = new TerminalWidget(session.terminal()).onLink(onLink);
         session.start(env, command);
+        view.selectionShape(selectionShape).selectionColors(selectionColors.foreground(), selectionColors.background());
     }
 
     @Override public Size preferredSize(int width, int height, RenderContext context) {

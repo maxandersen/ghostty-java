@@ -2,6 +2,7 @@ package dk.xam.ghostty.swing;
 
 import dk.xam.ghostty.vt.CellStyle;
 import dk.xam.ghostty.vt.CellWidth;
+import dk.xam.ghostty.terminal.SelectionColors;
 import dk.xam.ghostty.vt.Cursor;
 import dk.xam.ghostty.vt.RenderColors;
 import dk.xam.ghostty.vt.RenderState;
@@ -22,6 +23,7 @@ public final class TerminalRenderer {
     private final Font[] fallback = new Font[4];
     final int width, height;
     private final int ascent;
+    SelectionColors selectionColors = SelectionColors.INVERSE;
     private BufferedImage image;
     private final KittyImages images = new KittyImages();
     private double scale;
@@ -119,8 +121,8 @@ public final class TerminalRenderer {
                 bg = swap;
             }
             if (cell.selected()) {
-                fg = colors.background();
-                bg = colors.foreground();
+                fg = selectionColors.foreground(colors);
+                bg = selectionColors.background(colors);
             }
             if (bg != colors.background()) {
                 g.setColor(new Color(bg));

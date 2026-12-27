@@ -71,6 +71,21 @@ class TerminalEventsTest {
         }
     }
 
+    @Test void marginDragSkipsGuttersAndPreservesIndentation() {
+        try (var t = GhosttyTerminal.create(12, 3); var view = new TerminalWidget(t)) {
+            t.write("> abc\r\n>   def");
+            var buffer = Buffer.empty(Rect.of(12, 3));
+            view.selectionShape(dk.xam.ghostty.terminal.SelectionGesture.Shape.MARGIN)
+                    .selectionColors(-1, 0x123456).render(buffer.area(), buffer);
+            view.handle(MouseEvent.press(MouseButton.LEFT, 2, 0), sent::writeBytes);
+            view.handle(MouseEvent.drag(MouseButton.LEFT, 3, 1), sent::writeBytes);
+            view.handle(MouseEvent.release(MouseButton.LEFT, 3, 1), sent::writeBytes);
+            assertEquals("abc\n  def", t.selection().text());
+            view.render(buffer.area(), buffer);
+            assertNotEquals(buffer.get(0, 1).style(), buffer.get(4, 1).style());
+        }
+    }
+
     @Test void localDragAndRepeatedClicksSelectInsideAnOffsetPane() {
         try (var t = GhosttyTerminal.create(12, 3); var view = new TerminalWidget(t)) {
             t.write("hello world");

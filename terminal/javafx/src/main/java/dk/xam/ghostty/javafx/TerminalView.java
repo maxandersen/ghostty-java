@@ -4,6 +4,7 @@ import dk.xam.ghostty.terminal.KittyPlacements;
 import dk.xam.ghostty.terminal.TerminalSize;
 import dk.xam.ghostty.vt.CellStyle;
 import dk.xam.ghostty.vt.CellWidth;
+import dk.xam.ghostty.terminal.SelectionColors;
 import dk.xam.ghostty.vt.Cursor;
 import dk.xam.ghostty.vt.CursorStyle;
 import dk.xam.ghostty.vt.GhosttyTerminal;
@@ -242,15 +243,13 @@ public final class TerminalView extends Region implements AutoCloseable {
     private double fontWidth, fontHeight;
     private double width, height, textY, lineWidth, cursorWidth, underlineY, ruleWidth;
     private boolean repaintAll;
-    private int selectionForeground = -1, selectionBackground = -1;
+    private SelectionColors selectionColors = SelectionColors.INVERSE;
 
     /** Selected text and background as 0xRRGGBB; -1 uses the inverse terminal default. */
     public void setSelectionColors(int foreground, int background) {
-        if (foreground < -1 || foreground > 0xffffff || background < -1 || background > 0xffffff)
-            throw new IllegalArgumentException("Expected RGB or -1");
-        if (foreground == selectionForeground && background == selectionBackground) return;
-        selectionForeground = foreground;
-        selectionBackground = background;
+        var next = new SelectionColors(foreground, background);
+        if (next.equals(selectionColors)) return;
+        selectionColors = next;
         repaintAll = true;
         refresh();
     }
@@ -756,8 +755,8 @@ public final class TerminalView extends Region implements AutoCloseable {
                 bg = swap;
             }
             if (cell.selected()) {
-                fg = selectionForeground < 0 ? colors.background() : selectionForeground;
-                bg = selectionBackground < 0 ? colors.foreground() : selectionBackground;
+                fg = selectionColors.foreground(colors);
+                bg = selectionColors.background(colors);
             }
             if (bg != colors.background()) {
                 g.setFill(rgb(bg));

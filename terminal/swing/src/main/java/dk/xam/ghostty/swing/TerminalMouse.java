@@ -28,6 +28,7 @@ final class TerminalMouse extends MouseAdapter {
     private byte[] lastMotion;
     private double remainder;
     private boolean reporting;
+    SelectionGesture.Shape selectionShape = SelectionGesture.Shape.LINEAR;
     private final SelectionGesture selection;
     private final Timer autoscroll = new Timer(60, _ -> scrollSelection());
 
@@ -85,7 +86,7 @@ final class TerminalMouse extends MouseAdapter {
             autoscroll.stop();
             pressedLink = e.getClickCount() == 1 && inside(e)
                     ? view.linkAt(e.getX() / cellWidth, e.getY() / cellHeight, modifiers(e)) : null;
-            selection.press(x(e) / cellWidth, y(e) / cellHeight, e.getClickCount());
+            selection.press(x(e) / cellWidth, y(e) / cellHeight, e.getClickCount(), selectionShape);
             e.consume();
             view.repaint();
         }

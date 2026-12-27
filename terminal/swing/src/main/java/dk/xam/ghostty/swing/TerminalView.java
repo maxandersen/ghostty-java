@@ -1,5 +1,7 @@
 package dk.xam.ghostty.swing;
 
+import dk.xam.ghostty.terminal.SelectionColors;
+import dk.xam.ghostty.terminal.SelectionGesture;
 import dk.xam.ghostty.terminal.TerminalFontFamilies;
 import dk.xam.ghostty.terminal.TerminalLink;
 import dk.xam.ghostty.terminal.TerminalSize;
@@ -43,6 +45,7 @@ public final class TerminalView extends JComponent implements AutoCloseable {
     private final PtyWriter send;
     private final Consumer<TerminalSize> resize;
     private final TerminalMouse mouse;
+
     private final Supplier<Clipboard> clipboard;
     private Predicate<String> confirmUnsafe = this::confirmPaste;
     private TerminalSize fitted;
@@ -55,6 +58,20 @@ public final class TerminalView extends JComponent implements AutoCloseable {
         blinkOff = !blinkOff;
         repaint();
     });
+
+    /** Choose the shape for subsequent local drags, without changing an active gesture. */
+    public void setSelectionShape(SelectionGesture.Shape shape) {
+        mouse.selectionShape = java.util.Objects.requireNonNull(shape);
+    }
+
+    /** Selected text and background as 0xRRGGBB; -1 uses the inverse terminal default. */
+    public void setSelectionColors(int foreground, int background) {
+        var next = new SelectionColors(foreground, background);
+        if (next.equals(renderer.selectionColors)) return;
+        renderer.selectionColors = next;
+        renderer.invalidate();
+        repaint();
+    }
 
     /** Passive view: keep the session's grid and cell pixels, even on a different display. */
     public TerminalView(GhosttyTerminal terminal, PtyWriter send) {

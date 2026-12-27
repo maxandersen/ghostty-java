@@ -71,6 +71,12 @@ to choose your own grid font.
   to the bottom. Hold Shift to select or scroll locally when the child has
   enabled mouse reporting.
 
+Use `view.setSelectionShape(SelectionGesture.Shape.MARGIN)` to copy from the
+press column through each line's end, skipping a gutter. Use `RECTANGLE` for
+a block or `LINEAR` (default) for ordinary selection. The shape is fixed at
+press. `view.setSelectionColors(foreground, background)` takes RGB integers
+or -1 for each inverted default. The host chooses the bindings.
+
 Use `view.setOnLink(link -> ...)` for opt-in single-click [OSC 8 metadata](../terminal/README.md#shared-features). No URL is opened automatically.
 
 ## Kitty graphics
