@@ -427,6 +427,15 @@ class TerminalViewTest {
                 assertEquals(4, url.startColumn());
                 assertSame(url, links.at(4, 0));
                 assertNull(links.at(5, 1));
+                links.revealAll();
+                var reveal = (javafx.scene.shape.Path) view.lookup(".terminal-link-reveal");
+                assertEquals(10, reveal.getElements().size()); // wrapped URL and three single-row hits
+                assertEquals(2, underline.getStrokeWidth());
+                assertTrue(opened.isEmpty());
+                links.clearReveal();
+                assertEquals(1, underline.getStrokeWidth());
+                assertTrue(reveal.getElements().isEmpty());
+                assertEquals(4, underline.getElements().size());
                 assertTrue(url.activate());
                 assertTrue(links.at(1, 2).activate());
                 assertTrue(links.at(3, 3).activate());

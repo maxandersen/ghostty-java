@@ -9,10 +9,12 @@ import javafx.scene.shape.Path;
 import java.util.ArrayList;
 import java.util.Objects;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
 
-/** FX-thread hit testing. No event handlers, I/O or scanning on refresh. */
+/** FX-thread hit testing. Viewport scanning is opt-in. */
 public final class TerminalLinks {
     /** Convenience patterns, not an activation policy. Register only the ones you want. */
     public static final Pattern URL = Pattern.compile(
@@ -20,11 +22,12 @@ public final class TerminalLinks {
     public static final Pattern PATH = Pattern.compile(
             "(?<![\\w./\\\\:])(?:[A-Za-z]:[\\\\/]|[.~]?/|\\.\\./|[\\w.-]++[\\\\/]|[\\w-]++\\.[\\w-]++(?=:\\d))"
             + "[^\\s<>\"'`]*(?<![.,;:!?)}\\]])");
-    private record Rule(Pattern pattern, Consumer<MatchResult> action) {}
+    private record Rule(Pattern pattern, Function<MatchResult, String> target, Consumer<MatchResult> action) {}
     private final ArrayList<Rule> rules = new ArrayList<>();
     private final RenderState state;
     private final TerminalView view;
-    private Path underline;
+    private Path underline, revealed;
+    private Runnable onRefresh;
     private Hit hovered;
     private Consumer<String> hyperlink;
     private Consumer<TerminalLink> onLink;
@@ -46,23 +49,75 @@ public final class TerminalLinks {
         if (hit == hovered) return hit;
         clearHover();
         if (hit == null) return null;
-        if (underline == null) {
-            underline = new Path();
-            underline.setManaged(false);
-            underline.setMouseTransparent(true);
-            underline.setStroke(javafx.scene.paint.Color.DEEPSKYBLUE);
-            underline.setStrokeLineCap(javafx.scene.shape.StrokeLineCap.BUTT);
-            view.addOverlay(underline);
-        }
+        if (underline == null) underline = overlay();
+        draw(underline, hit);
+        hovered = hit;
+        return hit;
+    }
+
+    private Path overlay() {
+        var path = new Path();
+        path.setManaged(false);
+        path.setMouseTransparent(true);
+        path.setStroke(javafx.scene.paint.Color.DEEPSKYBLUE);
+        path.setStrokeLineCap(javafx.scene.shape.StrokeLineCap.BUTT);
+        view.addOverlay(path);
+        return path;
+    }
+
+    private void draw(Path path, Hit hit) {
         for (int y = hit.startRow(); y <= hit.endRow(); y++) {
             double bottom = (y + 1) * view.cellHeight() - 0.5;
             int left = y == hit.startRow() ? hit.startColumn() : 0;
             int right = y == hit.endRow() ? hit.endColumn() + 1 : hit.columns;
-            underline.getElements().addAll(new MoveTo(left * view.cellWidth(), bottom),
+            path.getElements().addAll(new MoveTo(left * view.cellWidth(), bottom),
                     new LineTo(right * view.cellWidth(), bottom));
         }
-        hovered = hit;
-        return hit;
+    }
+
+    /** Called after a frame replaces the previous hits, including viewport-only scrolls. */
+    public void setOnRefresh(Runnable action) { onRefresh = action; }
+
+    void refreshed() {
+        if (onRefresh != null) onRefresh.run();
+    }
+
+    /** Underline matches in this frame without resolving targets or invoking actions. */
+    public void revealAll() {
+        if (state.isClosed()) return;
+        if (revealed == null) {
+            revealed = overlay();
+            revealed.getStyleClass().add("terminal-link-reveal");
+            revealed.setOpacity(0.6);
+        }
+        revealed.getElements().clear();
+        if (underline == null) underline = overlay();
+        underline.setStrokeWidth(2);
+        int cols = state.columns();
+        int cells = cols * state.rows();
+        for (int pos = 0; pos < cells;) {
+            // Skip plain cells even in oversized wrapped runs where inference is disabled.
+            boolean scanned = scan(pos / cols, cols);
+            if (scanned && line != null) infer();
+            int limit = scanned ? end : (pos / cols + 1) * cols;
+            while (pos < limit) {
+                Hit hit;
+                if (scanned && !explicit[pos - start]) hit = hits[pos - start];
+                else if (scanned || state.row(pos / cols).cell(pos % cols).hasHyperlink())
+                    hit = explicitHit(pos % cols, pos / cols, cols);
+                else hit = null;
+                if (hit != null) {
+                    draw(revealed, hit);
+                    pos = hit.last;
+                }
+                pos++;
+            }
+        }
+    }
+
+    public void clearReveal() {
+        if (revealed != null) revealed.getElements().clear();
+        if (underline != null) underline.setStrokeWidth(1);
     }
 
     public void clearHover() {
@@ -74,11 +129,12 @@ public final class TerminalLinks {
     public final class Hit {
         private final long captured = frame;
         private final int first, last, columns;
-        private final String target;
+        private final Supplier<String> target;
+        private String resolved;
         private final Runnable action;
         private final TerminalLink link;
 
-        private Hit(int first, int last, String target, Runnable action, TerminalLink link) {
+        private Hit(int first, int last, Supplier<String> target, Runnable action, TerminalLink link) {
             this.link = link;
             this.first = first;
             this.last = last;
@@ -91,7 +147,10 @@ public final class TerminalLinks {
         public int startRow() { return first / columns; }
         public int endColumn() { return last % columns; }
         public int endRow() { return last / columns; }
-        public String target() { return target; }
+        public String target() {
+            if (resolved == null) resolved = target.get();
+            return resolved;
+        }
 
         /** Invoke the registered host action, never a system opener. */
         public boolean activate() {
@@ -103,9 +162,9 @@ public final class TerminalLinks {
             if (captured != frame || state.isClosed()) return false;
             if (action != null) action.run();
             else {
-                if (!target.equals(state.hyperlinkAt(startColumn(), startRow()).orElse(null))) return false;
+                if (!target().equals(state.hyperlinkAt(startColumn(), startRow()).orElse(null))) return false;
                 if (onLink != null) onLink.accept(link.withModifiers(modifiers));
-                else hyperlink.accept(target);
+                else hyperlink.accept(target());
             }
             return true;
         }
@@ -127,7 +186,12 @@ public final class TerminalLinks {
 
     /** First match wins. Use trusted, efficient patterns: matching runs on the calling thread. */
     public void addMatcher(Pattern pattern, Consumer<MatchResult> action) {
-        rules.add(new Rule(Objects.requireNonNull(pattern), Objects.requireNonNull(action)));
+        addMatcher(pattern, MatchResult::group, action);
+    }
+
+    /** Resolve the destination lazily, only when the host asks for a hit's target. */
+    public void addMatcher(Pattern pattern, Function<MatchResult, String> target, Consumer<MatchResult> action) {
+        rules.add(new Rule(Objects.requireNonNull(pattern), Objects.requireNonNull(target), Objects.requireNonNull(action)));
         invalidate();
     }
 
@@ -138,6 +202,7 @@ public final class TerminalLinks {
 
     void invalidate() {
         clearHover();
+        clearReveal();
         frame++;
         hits = null;
         explicit = null;
@@ -181,7 +246,7 @@ public final class TerminalLinks {
         var link = TerminalLink.at(state, column, row, 0);
         if (link == null) return null;
         return new Hit(link.startRow() * cols + link.startColumn(), link.endRow() * cols + link.endColumn(),
-                link.target(), null, link);
+                link::target, null, link);
     }
 
     // Reject oversized wrapped runs rather than opening a truncated URL or path.
@@ -241,7 +306,7 @@ public final class TerminalLinks {
                 }
                 if (!free || from == i || offsets[from] != matcher.start() || offsets[i] != matcher.end()) continue;
                 var match = matcher.toMatchResult();
-                var hit = new Hit(start + from, start + i - 1, match.group(), () -> rule.action.accept(match), null);
+                var hit = new Hit(start + from, start + i - 1, () -> rule.target.apply(match), () -> rule.action.accept(match), null);
                 java.util.Arrays.fill(hits, from, i, hit);
             }
         }

@@ -539,6 +539,7 @@ public final class TerminalView extends Region implements AutoCloseable {
             blink.playFromStart();
         }
         updateBlink();
+        if (links != null) links.refreshed();
     }
 
     private void paintImages(double w, double h) {
